@@ -350,7 +350,7 @@ export async function queueOrSendInvite(p: Payload, entryId: number, sessionId: 
   const e = await p.findByID({ collection: 'selection-entries', id: entryId, depth: 0, ...q })
   const session = await p.findByID({ collection: 'trial-sessions', id: sessionId, depth: 0, ...q })
   const { docs: invites } = await p.find({ collection: 'trial-invites', where: { entry: { equals: entryId } }, limit: 50, depth: 0, ...q, pagination: false })
-  const { docs: groups } = invites.length ? await p.find({ collection: 'trial-groups', where: { sessions: { in: invites.map((i) => rel(i.session)!) }, 'outcomes.status': { not_equals: 'released' } }, limit: 5, depth: 0, ...q, pagination: false }) : { docs: [] as TrialGroup[] }
+  const { docs: groups } = invites.length ? await p.find({ collection: 'trial-groups', where: { and: [{ or: invites.map((i) => ({ sessions: { contains: rel(i.session)! } })) }, { 'outcomes.status': { not_equals: 'released' } }] }, limit: 5, depth: 0, ...q, pagination: false }) : { docs: [] as TrialGroup[] }
   const g = groups[0]
   if (g?.outcomes?.releaseAt && new Date(session.start) > new Date(g.outcomes.releaseAt)) {
     await p.update({ collection: 'selection-entries', id: e.id, ...q, context: { skipOffer: true }, data: { pendingInvite: session.id, needsAnotherTrial: true } })
