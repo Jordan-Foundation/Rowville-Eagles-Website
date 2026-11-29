@@ -106,6 +106,9 @@ export interface Config {
     'trial-notes': TrialNote;
     faqs: Faq;
     'guide-sections': GuideSection;
+    'payment-plans': PaymentPlan;
+    'scholarship-applications': ScholarshipApplication;
+    'scholarship-credits': ScholarshipCredit;
     'selection-audit': SelectionAudit;
     'import-batches': ImportBatch;
     'trial-sessions': TrialSession;
@@ -221,6 +224,9 @@ export interface Config {
     'trial-notes': TrialNotesSelect<false> | TrialNotesSelect<true>;
     faqs: FaqsSelect<false> | FaqsSelect<true>;
     'guide-sections': GuideSectionsSelect<false> | GuideSectionsSelect<true>;
+    'payment-plans': PaymentPlansSelect<false> | PaymentPlansSelect<true>;
+    'scholarship-applications': ScholarshipApplicationsSelect<false> | ScholarshipApplicationsSelect<true>;
+    'scholarship-credits': ScholarshipCreditsSelect<false> | ScholarshipCreditsSelect<true>;
     'selection-audit': SelectionAuditSelect<false> | SelectionAuditSelect<true>;
     'import-batches': ImportBatchesSelect<false> | ImportBatchesSelect<true>;
     'trial-sessions': TrialSessionsSelect<false> | TrialSessionsSelect<true>;
@@ -314,6 +320,7 @@ export interface Config {
     'push-keys': PushKey;
     'portal-launch': PortalLaunch;
     'trial-settings': TrialSetting;
+    'scholarship-settings': ScholarshipSetting;
   };
   globalsSelect: {
     'site-settings': SiteSettingsSelect<false> | SiteSettingsSelect<true>;
@@ -330,6 +337,7 @@ export interface Config {
     'push-keys': PushKeysSelect<false> | PushKeysSelect<true>;
     'portal-launch': PortalLaunchSelect<false> | PortalLaunchSelect<true>;
     'trial-settings': TrialSettingsSelect<false> | TrialSettingsSelect<true>;
+    'scholarship-settings': ScholarshipSettingsSelect<false> | ScholarshipSettingsSelect<true>;
   };
   locale: null;
   widgets: {
@@ -665,6 +673,10 @@ export interface User {
    * The one reminder sent to a guest who hasn’t set up their account yet
    */
   accountReminderSentAt?: string | null;
+  /**
+   * Only directors: scholarship applications, decisions and amounts.
+   */
+  canSeeScholarships?: boolean | null;
   roles?: ('admin' | 'committee' | 'coach' | 'parent' | 'player')[] | null;
   /**
    * The coach enters these when they sign up (Management → Coaches checks them).
@@ -1904,6 +1916,13 @@ export interface Booking {
   participant?: (number | null) | Participant;
   academyRegistration?: (number | null) | AcademyRegistration;
   selectionEntry?: (number | null) | SelectionEntry;
+  /**
+   * This payment is the first of a payment plan
+   */
+  planFrequency?: ('monthly' | 'fortnightly') | null;
+  paymentPlan?: (number | null) | PaymentPlan;
+  planTotal?: number | null;
+  scholarshipApplied?: boolean | null;
   contact: {
     firstName: string;
     lastName: string;
@@ -2025,6 +2044,9 @@ export interface SelectionEntry {
   paidAt?: string | null;
   releasedAt?: string | null;
   booking?: (number | null) | Booking;
+  planOverdue?: boolean | null;
+  heldForReview?: boolean | null;
+  scholarshipCredit?: number | null;
   pendingInvite?: (number | null) | TrialSession;
   anotherNotifiedAt?: string | null;
   selectedAt?: string | null;
@@ -2138,6 +2160,52 @@ export interface TrialSession {
    * Publishing emails everyone on the interest list for these age groups.
    */
   status?: ('draft' | 'published' | 'closed') | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Use Management → Finance → Payment plans.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "payment-plans".
+ */
+export interface PaymentPlan {
+  id: number;
+  entry: number | SelectionEntry;
+  booking?: (number | null) | Booking;
+  account?: (number | null) | User;
+  playerName?: string | null;
+  contactEmail?: string | null;
+  program?: string | null;
+  total: number;
+  frequency: 'monthly' | 'fortnightly';
+  status: 'active' | 'overdue' | 'completed' | 'paused' | 'cancelled';
+  instalments?:
+    | {
+        n: number;
+        dueAt: string;
+        amount: number;
+        status: 'scheduled' | 'paid' | 'failed' | 'overdue' | 'cancelled';
+        attempts?: number | null;
+        nextAttemptAt?: string | null;
+        paidAt?: string | null;
+        paidVia?: ('card' | 'payoff' | 'manual' | 'checkout') | null;
+        paymentIntentId?: string | null;
+        lastError?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  failedEmailAt?: string | null;
+  overdueNotifiedAt?: string | null;
+  completedAt?: string | null;
+  stripeCustomerId?: string | null;
+  stripePaymentMethodId?: string | null;
+  token?: string | null;
+  /**
+   * Test mode only: fail the next N charges
+   */
+  testFailNext?: number | null;
+  testFailCode?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2761,6 +2829,49 @@ export interface GuideSection {
   order?: number | null;
   feature?: ('none' | 'fplus' | 'referrals' | 'reflections') | null;
   hidden?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Directors only. Use Management → Finance → Scholarships.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "scholarship-applications".
+ */
+export interface ScholarshipApplication {
+  id: number;
+  reference?: string | null;
+  entry: number | SelectionEntry;
+  account?: (number | null) | User;
+  parentName?: string | null;
+  email?: string | null;
+  mobile?: string | null;
+  players?: string | null;
+  supportLevel: 'full' | 'part' | 'unsure';
+  situation?: string | null;
+  wantsPlan?: ('yes' | 'no') | null;
+  other?: string | null;
+  fee?: number | null;
+  status: 'new' | 'approved_full' | 'approved_partial' | 'declined';
+  amountApproved?: number | null;
+  privateNotes?: string | null;
+  decidedBy?: (number | null) | User;
+  decidedAt?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "scholarship-credits".
+ */
+export interface ScholarshipCredit {
+  id: number;
+  entry: number | SelectionEntry;
+  application?: (number | null) | ScholarshipApplication;
+  booking?: (number | null) | Booking;
+  amount: number;
+  season?: number | null;
+  createdBy?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
 }
@@ -5471,6 +5582,9 @@ export interface SelectionEntriesSelect<T extends boolean = true> {
   paidAt?: T;
   releasedAt?: T;
   booking?: T;
+  planOverdue?: T;
+  heldForReview?: T;
+  scholarshipCredit?: T;
   pendingInvite?: T;
   anotherNotifiedAt?: T;
   selectedAt?: T;
@@ -5641,6 +5755,85 @@ export interface GuideSectionsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "payment-plans_select".
+ */
+export interface PaymentPlansSelect<T extends boolean = true> {
+  entry?: T;
+  booking?: T;
+  account?: T;
+  playerName?: T;
+  contactEmail?: T;
+  program?: T;
+  total?: T;
+  frequency?: T;
+  status?: T;
+  instalments?:
+    | T
+    | {
+        n?: T;
+        dueAt?: T;
+        amount?: T;
+        status?: T;
+        attempts?: T;
+        nextAttemptAt?: T;
+        paidAt?: T;
+        paidVia?: T;
+        paymentIntentId?: T;
+        lastError?: T;
+        id?: T;
+      };
+  failedEmailAt?: T;
+  overdueNotifiedAt?: T;
+  completedAt?: T;
+  stripeCustomerId?: T;
+  stripePaymentMethodId?: T;
+  token?: T;
+  testFailNext?: T;
+  testFailCode?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "scholarship-applications_select".
+ */
+export interface ScholarshipApplicationsSelect<T extends boolean = true> {
+  reference?: T;
+  entry?: T;
+  account?: T;
+  parentName?: T;
+  email?: T;
+  mobile?: T;
+  players?: T;
+  supportLevel?: T;
+  situation?: T;
+  wantsPlan?: T;
+  other?: T;
+  fee?: T;
+  status?: T;
+  amountApproved?: T;
+  privateNotes?: T;
+  decidedBy?: T;
+  decidedAt?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "scholarship-credits_select".
+ */
+export interface ScholarshipCreditsSelect<T extends boolean = true> {
+  entry?: T;
+  application?: T;
+  booking?: T;
+  amount?: T;
+  season?: T;
+  createdBy?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "selection-audit_select".
  */
 export interface SelectionAuditSelect<T extends boolean = true> {
@@ -5788,6 +5981,10 @@ export interface BookingsSelect<T extends boolean = true> {
   participant?: T;
   academyRegistration?: T;
   selectionEntry?: T;
+  planFrequency?: T;
+  paymentPlan?: T;
+  planTotal?: T;
+  scholarshipApplied?: T;
   contact?:
     | T
     | {
@@ -6565,6 +6762,7 @@ export interface UsersSelect<T extends boolean = true> {
       };
   reviewRequestSentAt?: T;
   accountReminderSentAt?: T;
+  canSeeScholarships?: T;
   roles?: T;
   wwcc?:
     | T
@@ -7850,6 +8048,12 @@ export interface FinanceSetting {
   reportRecipients?: string | null;
   reportDay?: ('1' | '2' | '0') | null;
   reportHour?: number | null;
+  assistance?: {
+    planMonths?: number | null;
+    monthlyCount?: number | null;
+    fortnightlyCount?: number | null;
+    reviewTimeframe?: string | null;
+  };
   /**
    * Connected from Management → Finance → Settings
    */
@@ -7971,6 +8175,24 @@ export interface TrialSetting {
     missedReminderSubject?: string | null;
     missedReminderFirstLine?: string | null;
   };
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
+ * Directors only. Use Management → Finance → Scholarships.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "scholarship-settings".
+ */
+export interface ScholarshipSetting {
+  id: number;
+  fund?: number | null;
+  fullSubject?: string | null;
+  fullBody?: string | null;
+  partialSubject?: string | null;
+  partialBody?: string | null;
+  declinedSubject?: string | null;
+  declinedBody?: string | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -8434,6 +8656,14 @@ export interface FinanceSettingsSelect<T extends boolean = true> {
   reportRecipients?: T;
   reportDay?: T;
   reportHour?: T;
+  assistance?:
+    | T
+    | {
+        planMonths?: T;
+        monthlyCount?: T;
+        fortnightlyCount?: T;
+        reviewTimeframe?: T;
+      };
   gmail?:
     | T
     | {
@@ -8521,6 +8751,22 @@ export interface TrialSettingsSelect<T extends boolean = true> {
         missedReminderSubject?: T;
         missedReminderFirstLine?: T;
       };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "scholarship-settings_select".
+ */
+export interface ScholarshipSettingsSelect<T extends boolean = true> {
+  fund?: T;
+  fullSubject?: T;
+  fullBody?: T;
+  partialSubject?: T;
+  partialBody?: T;
+  declinedSubject?: T;
+  declinedBody?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

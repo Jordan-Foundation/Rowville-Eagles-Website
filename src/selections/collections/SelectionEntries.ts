@@ -1,5 +1,6 @@
 import { heardFromField } from '../../tracking/heard'
 import type { CollectionConfig } from 'payload'
+import { directorField } from '../../finance/assist/collections'
 import { APIError } from 'payload'
 import { isStaff } from '../../access'
 import { birthYearOf, currentSeason, groupLabel } from '../../lib/age-groups'
@@ -168,6 +169,11 @@ export const SelectionEntries: CollectionConfig = {
           { name: 'releasedAt', type: 'date', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
         ] },
         { name: 'booking', label: 'Registration payment', type: 'relationship', relationTo: 'bookings', admin: { readOnly: true } },
+        { type: 'row', fields: [
+          { name: 'planOverdue', label: 'Payment plan overdue', type: 'checkbox', admin: { readOnly: true } },
+          { name: 'heldForReview', type: 'checkbox', admin: { hidden: true }, access: { read: directorField, update: directorField } },
+          { name: 'scholarshipCredit', type: 'number', admin: { hidden: true }, access: { read: directorField, update: directorField } },
+        ] },
         { type: 'row', fields: [
           { name: 'pendingInvite', label: 'Next trial (sent with the group’s outcomes)', type: 'relationship', relationTo: 'trial-sessions' },
           { name: 'anotherNotifiedAt', label: '“Another trial” sent', type: 'date', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },

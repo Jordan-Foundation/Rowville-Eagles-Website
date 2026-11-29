@@ -241,7 +241,7 @@ async function entryCode(p: Payload, b: Booking) {
 }
 
 /** Called when a camp / program / term / registration booking is paid. */
-export async function recordBookingReferral(p: Payload, bookingId: number) {
+export async function recordBookingReferral(p: Payload, bookingId: number, o: { amount?: number } = {}) {
   const b = (await p.findByID({ collection: 'bookings', id: bookingId, depth: 1, overrideAccess: true, disableErrors: true })) as Booking | null
   if (!b || b.status !== 'paid') return []
   const program = typeof b.program === 'object' ? (b.program as Program) : null
@@ -261,7 +261,7 @@ export async function recordBookingReferral(p: Payload, bookingId: number) {
   if (kind === 'holiday-camp' && b.campDays?.length && !b.fullCamp) startsAt = [...b.campDays.map((d) => `${d.day}T00:00:00+10:00`)].sort()[0]
   if (b.sessionStart) startsAt = b.sessionStart
   return recordPaid(p, {
-    kind: 'booking', id: b.id, reference: b.reference ?? '', program: kind, amount: b.amount ?? 0, paidAt: new Date().toISOString(), startsAt,
+    kind: 'booking', id: b.id, reference: b.reference ?? '', program: kind, amount: o.amount ?? b.amount ?? 0, paidAt: new Date().toISOString(), startsAt,
     participants, account: rel(b.account), email: b.contact.email, phone: b.contact.phone ?? null, code: b.referralCode ?? (await entryCode(p, b)) ?? null, createdAt: b.createdAt,
   })
 }

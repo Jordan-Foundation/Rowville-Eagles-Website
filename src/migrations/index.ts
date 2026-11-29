@@ -102,6 +102,7 @@ import * as migration_20261129_084442_offer_preferences from './20261129_084442_
 import * as migration_20261129_102138_trial_groups from './20261129_102138_trial_groups';
 import * as migration_20261129_104715_trial_notes from './20261129_104715_trial_notes';
 import * as migration_20261129_110414_faqs_and_guide from './20261129_110414_faqs_and_guide';
+import * as migration_20261129_204557_financial_assistance from './20261129_204557_financial_assistance';
 
 export const migrations = [
   {
@@ -622,6 +623,11 @@ export const migrations = [
   {
     up: migration_20261129_110414_faqs_and_guide.up,
     down: migration_20261129_110414_faqs_and_guide.down,
-    name: '20261129_110414_faqs_and_guide'
+    name: '20261129_110414_faqs_and_guide',
+  },
+  {
+    up: migration_20261129_204557_financial_assistance.up,
+    down: migration_20261129_204557_financial_assistance.down,
+    name: '20261129_204557_financial_assistance'
   },
 ];

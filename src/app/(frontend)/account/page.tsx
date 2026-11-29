@@ -125,6 +125,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
   const { brand: appBrand, user: login } = await appViewer()
   const surveys = await pendingSurveys(p, user.id)
+  // Registration payment plans (see /plans/<link>)
+  const { docs: regPlans } = await p.find({ collection: 'payment-plans', where: { account: { equals: user.id }, status: { in: ['active', 'overdue', 'paused'] } }, limit: 10, depth: 0, overrideAccess: true, showHiddenFields: true, pagination: false })
   const appState = appProgress(login ?? user)
   return (
     <div className="container-x py-14">
@@ -155,6 +157,18 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <p className="mt-1 flex flex-wrap gap-3 text-sm">{needNumbers.map((k) => <Link key={k.id} href={`/account/players/${k.id}/number`} className="font-semibold underline">Pick {k.firstName}’s number →</Link>)}</p>
         </div>
       )}
+
+      {regPlans.map((rp) => {
+        const ins = rp.instalments ?? []
+        const paid = ins.filter((i) => i.status === 'paid').reduce((t, i) => t + i.amount, 0)
+        const next = [...ins].sort((a, b) => a.n - b.n).find((i) => i.status !== 'paid' && i.status !== 'cancelled')
+        return (
+          <Link key={rp.id} href={`/plans/${rp.token}`} className={`mt-6 block rounded-xl border-2 px-5 py-4 ${rp.status === 'overdue' ? 'border-amber-500 bg-amber-500/10' : 'border-line'}`} data-reg-plan={rp.status}>
+            <span className="block font-semibold">{rp.status === 'overdue' ? 'A payment plan payment didn’t go through' : 'Payment plan'} · {rp.playerName}</span>
+            <span className="mt-1 block text-sm text-muted">{formatAUD(paid)} of {formatAUD(rp.total)} paid{next ? ` · next ${formatAUD(next.amount)} on ${formatDate(next.dueAt, { day: 'numeric', month: 'short' })}` : ''} — view or update card →</span>
+          </Link>
+        )
+      })}
 
       {(plans.docs.length > 0 || fplusPastDue.length > 0 || invoices.length > 0) && (
         <section className="mt-10 space-y-3">

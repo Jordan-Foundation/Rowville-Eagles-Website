@@ -86,6 +86,9 @@ export async function moneyEntries(p: Payload, since: string): Promise<Entry[]> 
     out.push({ category: 'shop', payee, at: x.createdAt, gross: x.total, discount: x.discount ?? 0 })
     if (x.status === 'refunded' && !viaLedger.has(`order:${x.id}`)) out.push({ category: 'shop', payee, at: x.updatedAt, refund: x.total })
   }
+  // Registration payment plans: the first payment is the booking above; later ones count when they're actually taken
+  const plans = await p.find({ ...q, collection: 'payment-plans', where: { updatedAt: { greater_than: since } }, limit: 20000, depth: 0 })
+  for (const pl of plans.docs) for (const i of pl.instalments ?? []) if (i.status === 'paid' && i.paidAt && (i.paidVia === 'card' || i.paidVia === 'payoff')) out.push({ category: 'registrations', payee: 'club', at: i.paidAt, gross: i.amount })
   for (const x of inv.docs) {
     const payee = x.payee === 'club' ? 'club' : 'academy'
     out.push({ category: 'invoices', payee, at: x.paidAt ?? x.createdAt, gross: x.total ?? 0 })

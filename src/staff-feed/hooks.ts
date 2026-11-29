@@ -30,7 +30,8 @@ const RULES: Record<string, (a: { doc: Doc; prev: Doc | null; op: string; p: Pay
     const href = `/admin/collections/bookings/${doc.id}`
     if (became(prev, doc, 'paid')) {
       if (doc.bookingType === 'trial') await record(p, `bookings:${doc.id}:trial`, { kind: 'trial', title: `RFA trial booked: ${who}`, detail: [prog, when(doc.sessionStart), doc.contact?.phone].filter(Boolean).join(' · '), href }, req)
-      else await record(p, `bookings:${doc.id}:paid`, { kind: 'payment', title: `${prog || 'Booking'} paid: ${who}`, detail: [money(doc.amount), doc.reference].filter(Boolean).join(' · '), href }, req)
+      // A scholarship stays private: no amount shown (a reduced or $0 payment would give it away)
+      else await record(p, `bookings:${doc.id}:paid`, { kind: 'payment', title: `${prog || 'Booking'} paid: ${who}`, detail: [doc.scholarshipApplied ? null : doc.planFrequency ? `${money(doc.amount)} (payment plan)` : money(doc.amount), doc.reference].filter(Boolean).join(' · '), href }, req)
     }
     if (became(prev, doc, ['cancelled', 'refunded']) && prev?.status === 'paid') await record(p, `bookings:${doc.id}:${doc.status}`, { kind: 'problem', title: `${prog || 'Booking'} ${doc.status}: ${who}`, detail: doc.reference, href }, req)
   },

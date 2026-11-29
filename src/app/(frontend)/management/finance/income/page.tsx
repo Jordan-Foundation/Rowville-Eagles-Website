@@ -4,6 +4,8 @@ import { requireFinance } from '@/finance/access'
 import { payload, formatDate } from '@/lib/payload'
 import { formatMoney } from '@/lib/format'
 import { CATEGORY_LABEL, moneyEntries, summarise } from '@/lib/money'
+import { isDirectorUser } from '@/finance/assist/collections'
+import { currentUser } from '@/lib/auth'
 import { localToUtc, localYmd } from '@/lib/time'
 import { DownloadCsv } from '@/components/management/DownloadCsv'
 import { heardFromCounts } from '@/tracking/heard'
@@ -33,6 +35,9 @@ export default async function IncomePage({ searchParams }: { searchParams: Promi
   const heard = await heardFromCounts(p, range.from, range.to)
   const fplus = await foundationPlusIncome(range.from, range.to)
   const s = summarise(await moneyEntries(p, new Date(Date.parse(range.from) - 400 * 86_400_000).toISOString()), range.from, range.to)
+  // Scholarships (directors only): registrations the club covered, shown as their own line — not card income
+  const director = isDirectorUser(await currentUser())
+  const covered = director ? (await p.find({ collection: 'scholarship-credits', where: { createdAt: { greater_than_equal: range.from, less_than_equal: range.to } }, limit: 5000, depth: 0, overrideAccess: true, pagination: false })).docs : []
   const tab = (active: boolean) => `min-h-10 border px-3 py-2 text-sm ${active ? 'border-white bg-white text-black' : 'border-line text-muted hover:text-ink'}`
   return (
     <div className="max-w-5xl space-y-8">
@@ -71,6 +76,7 @@ export default async function IncomePage({ searchParams }: { searchParams: Promi
           </tbody>
           <tfoot><tr className="border-t border-line font-semibold"><td className="p-3">Total</td><td className="p-3 text-right">{s.total.count}</td><td className="p-3 text-right">{formatMoney(s.total.gross)}</td><td className="p-3 text-right text-muted">{formatMoney(s.total.discount)}</td><td className="p-3 text-right">{formatMoney(s.total.refunds)}</td><td className="p-3 text-right">{formatMoney(s.total.net)}</td></tr></tfoot>
         </table>
+        {director && covered.length > 0 && <p className="mt-3 text-sm" data-scholarship-line>Scholarships (covered by the club, directors only): <strong>{covered.length}</strong> · <strong>{formatMoney(covered.reduce((t, c) => t + (c.amount ?? 0), 0))}</strong> — not card income; the registrations above show what families paid.</p>}
       </section>
       <section aria-label="Foundation+" className="panel border border-line p-5 text-sm">
         <p className="text-xs uppercase tracking-[0.2em] text-muted">Foundation+ · Stripe subscriptions</p>

@@ -125,6 +125,10 @@ export const Bookings: CollectionConfig = {
     { name: 'participant', type: 'relationship', relationTo: 'participants' },
     { name: 'academyRegistration', label: 'Academy term registration', type: 'relationship', relationTo: 'academy-registrations', admin: { readOnly: true, position: 'sidebar' } },
     { name: 'selectionEntry', label: 'Selection (tournament / trials)', type: 'relationship', relationTo: 'selection-entries', admin: { readOnly: true, position: 'sidebar' } },
+    { name: 'planFrequency', label: 'Payment plan', type: 'select', options: [{ label: 'Monthly', value: 'monthly' }, { label: 'Fortnightly', value: 'fortnightly' }], admin: { readOnly: true, position: 'sidebar', description: 'This payment is the first of a payment plan' } },
+    { name: 'paymentPlan', type: 'relationship', relationTo: 'payment-plans', admin: { readOnly: true, position: 'sidebar' } },
+    { name: 'planTotal', type: 'number', admin: { hidden: true } },
+    { name: 'scholarshipApplied', type: 'checkbox', admin: { hidden: true } },
     {
       name: 'contact',
       label: 'Parent / contact',
