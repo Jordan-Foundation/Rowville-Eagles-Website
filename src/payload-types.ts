@@ -2032,6 +2032,7 @@ export interface SelectionEntry {
     trainingNights?: ('mon_wed' | 'tue_thu' | 'none') | null;
     gameDay?: ('sat' | 'sun' | 'none') | null;
     answeredAt?: string | null;
+    remindedAt?: string | null;
   };
   trialSession?: (number | null) | TrialSession;
   trialSession2?: (number | null) | TrialSession;
@@ -5317,6 +5318,7 @@ export interface SelectionEntriesSelect<T extends boolean = true> {
         trainingNights?: T;
         gameDay?: T;
         answeredAt?: T;
+        remindedAt?: T;
       };
   trialSession?: T;
   trialSession2?: T;

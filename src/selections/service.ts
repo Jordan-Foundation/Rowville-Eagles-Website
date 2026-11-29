@@ -8,7 +8,7 @@ import { siteUrl } from '../lib/payments'
 import { sendSms } from '../lib/sms'
 import { sendOffer } from '../lib/trials'
 import { pickOutcome, playingYear } from './board'
-import { DEFAULT_TEMPLATES, OLD_DEFAULTS, fill, leftovers, toHtml, type OutcomeKind } from './templates'
+import { DEFAULT_TEMPLATES, OLD_DEFAULTS, SUPERSEDED, fill, leftovers, toHtml, type OutcomeKind } from './templates'
 import { dueDate, payUrl } from './payment'
 
 /** Selection dashboard actions (server). Nothing reaches a family until staff press "Send" in Review & send. */
@@ -95,7 +95,7 @@ export function templateFor(round: SelectionRound, kind: OutcomeKind) {
   // Untouched old wording → today's default (rounds store the default they were created with)
   const pick = (k: 'subject' | 'body' | 'sms') => {
     const v = t[`${kind}${k[0].toUpperCase()}${k.slice(1)}`]
-    if (v === undefined || v === null || (k !== 'sms' && !v) || v === OLD_DEFAULTS[kind][k]) return DEFAULT_TEMPLATES[kind][k]
+    if (v === undefined || v === null || (k !== 'sms' && !v) || v === OLD_DEFAULTS[kind][k] || SUPERSEDED[kind]?.[k]?.includes(v)) return DEFAULT_TEMPLATES[kind][k]
     return v
   }
   return { subject: pick('subject'), body: pick('body'), sms: pick('sms') }

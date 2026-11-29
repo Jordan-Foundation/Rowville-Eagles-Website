@@ -5,6 +5,7 @@ import { checkoutReferralCode } from '@/referrals/capture'
 import { newReference, startCheckout, confirmPayment, checkoutFailMessage } from '@/lib/payments'
 import { paymentsMode } from '@/lib/stripe-accounts'
 import { awaitingPayment } from '@/selections/payment'
+import { readPrefs } from '@/selections/flow'
 import { loadPayable } from './load'
 import { findDiscount, recordUse } from '@/promotions/service'
 
@@ -24,12 +25,17 @@ export async function payForSelection(_prev: PayState, fd: FormData): Promise<Pa
   if (!awaitingPayment(entry)) return fail(entry.status === 'registered' ? 'This registration is already paid.' : 'This place is no longer available — please contact us.')
   if (!program || !payee) return fail('Registration isn’t set up for this round yet — please contact us.')
   if (!s('emergencyName') || !PHONE.test(s('emergencyPhone').replace(/\s+/g, ''))) return fail('Please add an emergency contact with an Australian phone number.')
+  // Rowville season places: preferred training nights and game day, asked as they accept (saved even if payment isn't finished)
+  const prefs = round.kind === 'rowville' ? readPrefs((k) => fd.get(k)) : null
+  if (round.kind === 'rowville' && !prefs) return fail('Please choose your preferred training nights and game day (or “No preference – happy with either”).')
   if (fd.get('terms') !== 'on') return fail('Please accept the terms to continue.')
   try {
     paymentsMode(payee)
   } catch {
     return fail('Online payments aren’t set up yet — please contact us to pay.')
   }
+
+  if (prefs) await p.update({ collection: 'selection-entries', id: entry.id, overrideAccess: true, context: { skipOffer: true }, data: { prefs: { ...prefs, answeredAt: new Date().toISOString(), remindedAt: entry.prefs?.remindedAt ?? null } } })
 
   const reference = newReference(payee)
   const accountId = (typeof entry.account === 'object' ? entry.account?.id : entry.account) ?? undefined

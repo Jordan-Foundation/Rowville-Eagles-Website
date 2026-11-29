@@ -33,7 +33,7 @@ export const DEFAULT_TEMPLATES: Record<OutcomeKind, { subject: string; body: str
   successful: {
     subject: 'Congratulations {player} — welcome to {program}!',
     body:
-      'Congratulations {parent} — after trials we’d love {player} to join {program} in the {ageGroup}.\n\nNext steps:\n1. Complete registration and payment using the button below by {deadline} to accept the place.\n2. Pick {player}’s shirt number and tell us your preferred training nights and game day.\n3. Once teams are finalised, we’ll email you {player}’s team, coach, training times and game day.',
+      'Congratulations {parent} — after trials we’d love {player} to join {program} in the {ageGroup}.\n\nNext steps:\n1. Use the button below by {deadline} to accept the place: tell us your preferred training nights and game day (or that you’re happy with either), then complete registration and payment.\n2. Pick {player}’s shirt number.\n3. Once teams are finalised, we’ll email you {player}’s team, coach, training times and game day.',
     sms: 'Rowville Eagles: congratulations — {player} has a place for {program}! Complete registration by {deadline}: {link}',
   },
   unsuccessful: {
@@ -41,6 +41,15 @@ export const DEFAULT_TEMPLATES: Record<OutcomeKind, { subject: string; body: str
     body:
       'Thank you for trialling with Rowville Eagles. We’ve had a great number of players this season, and on this occasion we’re unable to offer {player} a place in a {ageGroup} team. We know this is disappointing, and we really appreciated {player}’s effort.\n\nWe’d love {player} to keep playing and developing with us:\n• Foundation Academy training terms — weekly sessions with our coaches: {siteUrl}/programs?type=academy-term\n• School holiday camps: {siteUrl}/programs?type=holiday-camp\n• 1-on-1 coaching: {siteUrl}/academy/1-on-1\n\nWe’ll keep {player}’s details in case a spot opens up, and you’re welcome to contact us for feedback.',
     sms: '',
+  },
+}
+
+/** Earlier default wording: rounds still holding one of these exactly (never edited) get today's default instead. */
+export const SUPERSEDED: Partial<Record<OutcomeKind, { subject?: string[]; body?: string[]; sms?: string[] }>> = {
+  successful: {
+    body: [
+      'Congratulations {parent} — after trials we’d love {player} to join {program} in the {ageGroup}.\n\nNext steps:\n1. Complete registration and payment using the button below by {deadline} to accept the place.\n2. Pick {player}’s shirt number and tell us your preferred training nights and game day.\n3. Once teams are finalised, we’ll email you {player}’s team, coach, training times and game day.',
+    ],
   },
 }
 

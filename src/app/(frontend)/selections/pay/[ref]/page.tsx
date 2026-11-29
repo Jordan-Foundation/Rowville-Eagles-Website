@@ -47,7 +47,7 @@ export default async function PayPage({ params, searchParams }: { params: Promis
               <strong className={isOverdue(entry) ? 'text-red-600' : 'text-ink'}>{entry.paymentDueAt ? formatDate(entry.paymentDueAt, { weekday: 'long', day: 'numeric', month: 'long' }) : 'soon'}</strong> to confirm it.
             </p>
             <div className="mt-8">
-              <PayForm payeeLabel={payee ? stripeAccounts[payee].label : ''} refCode={entry.reference!} token={t} price={formatAUD(fee)} defaults={{ medical: kid?.medical?.conditions ?? '', emergencyName: kid?.medical?.emergencyContact ?? '', emergencyPhone: kid?.medical?.emergencyPhone ?? '', photoConsent: Boolean(kid?.photoConsent) }} />
+              <PayForm payeeLabel={payee ? stripeAccounts[payee].label : ''} refCode={entry.reference!} token={t} price={formatAUD(fee)} askPrefs={round.kind === 'rowville'} defaults={{ medical: kid?.medical?.conditions ?? '', emergencyName: kid?.medical?.emergencyContact ?? '', emergencyPhone: kid?.medical?.emergencyPhone ?? '', photoConsent: Boolean(kid?.photoConsent), trainingNights: entry.prefs?.trainingNights, gameDay: entry.prefs?.gameDay }} />
             </div>
           </>
         )}
