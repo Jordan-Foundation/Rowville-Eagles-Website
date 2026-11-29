@@ -103,6 +103,7 @@ export interface Config {
     'trial-invites': TrialInvite;
     'trial-groups': TrialGroup;
     'trial-followups': TrialFollowup;
+    'trial-notes': TrialNote;
     'selection-audit': SelectionAudit;
     'import-batches': ImportBatch;
     'trial-sessions': TrialSession;
@@ -215,6 +216,7 @@ export interface Config {
     'trial-invites': TrialInvitesSelect<false> | TrialInvitesSelect<true>;
     'trial-groups': TrialGroupsSelect<false> | TrialGroupsSelect<true>;
     'trial-followups': TrialFollowupsSelect<false> | TrialFollowupsSelect<true>;
+    'trial-notes': TrialNotesSelect<false> | TrialNotesSelect<true>;
     'selection-audit': SelectionAuditSelect<false> | SelectionAuditSelect<true>;
     'import-batches': ImportBatchesSelect<false> | ImportBatchesSelect<true>;
     'trial-sessions': TrialSessionsSelect<false> | TrialSessionsSelect<true>;
@@ -2696,6 +2698,19 @@ export interface TrialFollowup {
     | null;
   reasonText?: string | null;
   bookedSession?: (number | null) | TrialSession;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "trial-notes".
+ */
+export interface TrialNote {
+  id: number;
+  entry: number | SelectionEntry;
+  author: number | User;
+  rating?: ('1' | '2' | '3') | null;
+  note: string;
   updatedAt: string;
   createdAt: string;
 }
@@ -5523,6 +5538,18 @@ export interface TrialFollowupsSelect<T extends boolean = true> {
   reason?: T;
   reasonText?: T;
   bookedSession?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "trial-notes_select".
+ */
+export interface TrialNotesSelect<T extends boolean = true> {
+  entry?: T;
+  author?: T;
+  rating?: T;
+  note?: T;
   updatedAt?: T;
   createdAt?: T;
 }

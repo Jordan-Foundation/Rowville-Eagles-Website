@@ -10,6 +10,7 @@ import { entryStatusLabel } from '@/selections/entries'
 import { SelectionsNav, Flash } from '../_shared/Nav'
 import { href, selectionContext, type Search } from '../_shared/ctx'
 import { trialistAction } from '../v2-actions'
+import { DrawerHost } from '../_shared/DrawerHost'
 import { CHIP_CLASS, CHIP_LABEL } from '@/selections/trial-groups'
 
 export const dynamic = 'force-dynamic'
@@ -116,7 +117,7 @@ export default async function TrialistsPage({ searchParams }: { searchParams: Pr
                     <tr key={e.id} data-trialist={nameOf(e)} data-stage={st} className="align-top">
                       <td className="py-2"><input type="checkbox" name="ids" value={e.id} aria-label={`Select ${nameOf(e)}`} /></td>
                       <td className="px-2 py-2">
-                        <span className="font-semibold">{nameOf(e)}</span>
+                        <button type="button" data-open-player={e.id} className="text-left font-semibold underline decoration-line underline-offset-4 hover:decoration-white">{nameOf(e)}</button>
                         <span className="block text-xs text-muted">{e.contact.firstName} {e.contact.lastName} · {e.contact.phone}</span>
                       </td>
                       <td className="px-2 py-2">{groupLabel(by)}{e.birthYear && e.birthYear !== by ? <span className="block text-xs text-amber-300">born {e.birthYear}</span> : <span className="block text-xs text-muted">born {e.birthYear ?? '?'}</span>}<span className="block text-xs text-muted">{progLabel}</span></td>
@@ -156,6 +157,7 @@ export default async function TrialistsPage({ searchParams }: { searchParams: Pr
           </div>
         </form>
       )}
+      <DrawerHost />
       <p className="flex flex-wrap gap-4 text-sm"><Link href="/management/selections/import" className="underline">Import EOIs or a trial list →</Link><Link href="/management/selections/trial-invites" className="underline">Send trial dates to waiting families →</Link></p>
     </div>
   )
