@@ -101,6 +101,7 @@ import * as migration_20261124_010000_camp_hours from './20261124_010000_camp_ho
 import * as migration_20261129_084442_offer_preferences from './20261129_084442_offer_preferences';
 import * as migration_20261129_102138_trial_groups from './20261129_102138_trial_groups';
 import * as migration_20261129_104715_trial_notes from './20261129_104715_trial_notes';
+import * as migration_20261129_110414_faqs_and_guide from './20261129_110414_faqs_and_guide';
 
 export const migrations = [
   {
@@ -616,6 +617,11 @@ export const migrations = [
   {
     up: migration_20261129_104715_trial_notes.up,
     down: migration_20261129_104715_trial_notes.down,
-    name: '20261129_104715_trial_notes'
+    name: '20261129_104715_trial_notes',
+  },
+  {
+    up: migration_20261129_110414_faqs_and_guide.up,
+    down: migration_20261129_110414_faqs_and_guide.down,
+    name: '20261129_110414_faqs_and_guide'
   },
 ];

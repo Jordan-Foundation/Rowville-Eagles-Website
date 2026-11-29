@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { GuideLink } from '@/components/GuideLink'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { payload, formatDate } from '@/lib/payload'
@@ -37,7 +38,7 @@ export default async function PreferencesPage({ searchParams }: { searchParams: 
   return (
     <div className="container-x max-w-3xl py-14">
       <Link href="/account" className="text-sm text-muted hover:text-ink">← My account</Link>
-      <h1 className="mt-4 font-[family-name:var(--font-barlow)] text-5xl font-extrabold uppercase">Communication preferences</h1>
+      <h1 className="mt-4 font-[family-name:var(--font-barlow)] text-5xl font-extrabold uppercase">Communication preferences<GuideLink section="notifications-and-settings" /></h1>
 
       <section className="mt-10">
         <h2 className="font-semibold">Service messages — always on</h2>

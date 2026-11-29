@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { GuideLink } from '@/components/GuideLink'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import type { ReferralMilestone } from '@/payload-types'
@@ -65,7 +66,7 @@ export default async function ReferralsPage({ searchParams }: { searchParams: Pr
     <div className="container-x max-w-4xl py-12">
       <Link href="/account" className="text-sm text-muted hover:text-ink">← My account</Link>
       <p className="eyebrow mt-4 !text-brand">Refer a Friend</p>
-      <h1 className="mt-2 font-display text-4xl font-extrabold uppercase sm:text-5xl">Invite friends, earn rewards</h1>
+      <h1 className="mt-2 font-display text-4xl font-extrabold uppercase sm:text-5xl">Invite friends, earn rewards<GuideLink section="refer-a-friend" /></h1>
       <p className="mt-3 max-w-2xl text-muted">When a new family you invite pays for an Academy term, holiday camp, Mini Ballers, a 1-on-1 or Rowville Eagles registration, it counts toward {kid.firstName}’s rewards — one for each new player. It’s confirmed once the refund window has passed.</p>
 
       {kids.length > 1 && (

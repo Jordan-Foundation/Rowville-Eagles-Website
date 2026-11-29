@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { GuideLink } from '@/components/GuideLink'
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { payload } from '@/lib/payload'
@@ -37,7 +38,7 @@ export default async function PickNumberPage({ params }: { params: Promise<{ id:
   return (
     <div className="container-x max-w-3xl py-14">
       <Link href="/account" className="text-sm text-muted hover:text-ink">← My account</Link>
-      <h1 className="mt-4 font-[family-name:var(--font-barlow)] text-5xl font-extrabold uppercase">Pick {kid.firstName}’s number</h1>
+      <h1 className="mt-4 font-[family-name:var(--font-barlow)] text-5xl font-extrabold uppercase">Pick {kid.firstName}’s number<GuideLink section="shirt-numbers" /></h1>
       <div className="mt-6">{body}</div>
     </div>
   )

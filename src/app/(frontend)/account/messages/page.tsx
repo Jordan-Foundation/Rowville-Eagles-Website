@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { GuideLink } from '@/components/GuideLink'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { currentUser } from '@/lib/auth'
@@ -24,7 +25,7 @@ export default async function FamilyMessages() {
   return (
     <div className="container-x max-w-3xl py-14">
       <Link href="/account" className="text-sm text-muted hover:text-ink">← My account</Link>
-      <h1 className="mt-4 font-[family-name:var(--font-barlow)] text-5xl font-extrabold uppercase">Messages</h1>
+      <h1 className="mt-4 font-[family-name:var(--font-barlow)] text-5xl font-extrabold uppercase">Messages<GuideLink section="getting-help" /></h1>
       <p className="mt-2 text-muted">
         Your conversation with Foundation Academy coaches and staff. {number ? `Texts you send to ${number.replace(/^\+61/, '0').replace(/(\d{4})(\d{3})(\d{3})/, '$1 $2 $3')} appear here too, and replies come by text.` : 'Replies come by text or email.'}
       </p>

@@ -1,4 +1,5 @@
 import { ReflectionsCard } from './ReflectionsCard'
+import { GuideLink } from '@/components/GuideLink'
 import { academyBrand } from '@/academy/brand'
 import Link from 'next/link'
 import { localToUtc, localYmd } from '@/lib/time'
@@ -136,7 +137,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow !text-brand">My account</p>
-          <h1 className="mt-2 font-[family-name:var(--font-barlow)] text-5xl font-extrabold uppercase">Hi {login?.firstName || user.firstName || 'there'}</h1>
+          <h1 className="mt-2 font-[family-name:var(--font-barlow)] text-5xl font-extrabold uppercase">Hi {login?.firstName || user.firstName || 'there'}<GuideLink section="your-home-screen" /></h1>
         </div>
         <LogoutButton />
       </div>
@@ -344,6 +345,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             <span className="mt-1 block text-sm font-normal text-muted">Message your child’s coaches and the club.</span>
           </Link>
           <Link href="/account/preferences" className="block rounded-2xl border border-line p-6 font-semibold hover:border-brand">Communication preferences →</Link>
+          <Link href="/portal-guide" className="block rounded-2xl border border-line p-6 font-semibold hover:border-brand" data-help-tile>Help — how to use the portal →<span className="mt-1 block text-sm font-normal text-muted">Step-by-step guide and FAQs</span></Link>
         </aside>
       </div>
     </div>

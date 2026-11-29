@@ -104,6 +104,8 @@ export interface Config {
     'trial-groups': TrialGroup;
     'trial-followups': TrialFollowup;
     'trial-notes': TrialNote;
+    faqs: Faq;
+    'guide-sections': GuideSection;
     'selection-audit': SelectionAudit;
     'import-batches': ImportBatch;
     'trial-sessions': TrialSession;
@@ -217,6 +219,8 @@ export interface Config {
     'trial-groups': TrialGroupsSelect<false> | TrialGroupsSelect<true>;
     'trial-followups': TrialFollowupsSelect<false> | TrialFollowupsSelect<true>;
     'trial-notes': TrialNotesSelect<false> | TrialNotesSelect<true>;
+    faqs: FaqsSelect<false> | FaqsSelect<true>;
+    'guide-sections': GuideSectionsSelect<false> | GuideSectionsSelect<true>;
     'selection-audit': SelectionAuditSelect<false> | SelectionAuditSelect<true>;
     'import-batches': ImportBatchesSelect<false> | ImportBatchesSelect<true>;
     'trial-sessions': TrialSessionsSelect<false> | TrialSessionsSelect<true>;
@@ -2715,6 +2719,52 @@ export interface TrialNote {
   createdAt: string;
 }
 /**
+ * Shown on About Us → FAQs. Lower “Order” numbers come first within a category.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "faqs".
+ */
+export interface Faq {
+  id: number;
+  question: string;
+  /**
+   * Blank line = new paragraph. **bold**. Links: [link text](/portal-guide#getting-started). Anything in [brackets] like “[Management to fill in]” keeps the question hidden.
+   */
+  answer: string;
+  category: 'portal' | 'joining' | 'programs' | 'coaches' | 'payments' | 'referrals';
+  order?: number | null;
+  hidden?: boolean | null;
+  /**
+   * Used in the question’s share link (…/about/faqs#this-name). Made from the question.
+   */
+  slug?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * The “How to use the player portal” guide at /portal-guide. Lower Order numbers come first.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "guide-sections".
+ */
+export interface GuideSection {
+  id: number;
+  title: string;
+  /**
+   * The section’s link: /portal-guide#this-name. Portal pages link here — change with care.
+   */
+  slug: string;
+  /**
+   * Blank line = new paragraph. “### ” starts a small heading. Numbered lines (1. 2. 3.) make steps; “- ” makes a list. **bold**. [link](/path). Pictures: ![caption](/guide/name.jpg).
+   */
+  body: string;
+  order?: number | null;
+  feature?: ('none' | 'fplus' | 'referrals' | 'reflections') | null;
+  hidden?: boolean | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "selection-audit".
  */
@@ -4249,6 +4299,14 @@ export interface PayloadLockedDocument {
         value: number | TrialGroup;
       } | null)
     | ({
+        relationTo: 'faqs';
+        value: number | Faq;
+      } | null)
+    | ({
+        relationTo: 'guide-sections';
+        value: number | GuideSection;
+      } | null)
+    | ({
         relationTo: 'trial-sessions';
         value: number | TrialSession;
       } | null)
@@ -5550,6 +5608,34 @@ export interface TrialNotesSelect<T extends boolean = true> {
   author?: T;
   rating?: T;
   note?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "faqs_select".
+ */
+export interface FaqsSelect<T extends boolean = true> {
+  question?: T;
+  answer?: T;
+  category?: T;
+  order?: T;
+  hidden?: T;
+  slug?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "guide-sections_select".
+ */
+export interface GuideSectionsSelect<T extends boolean = true> {
+  title?: T;
+  slug?: T;
+  body?: T;
+  order?: T;
+  feature?: T;
+  hidden?: T;
   updatedAt?: T;
   createdAt?: T;
 }
