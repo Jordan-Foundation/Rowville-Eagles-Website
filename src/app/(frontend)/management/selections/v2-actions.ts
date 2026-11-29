@@ -6,7 +6,7 @@ import { payload } from '@/lib/payload'
 import { managementOrNull } from '@/lib/management'
 import { getAgeRules } from '@/lib/age-rules'
 import { localToUtc } from '@/lib/time'
-import { SelectionError, assignAllUnassigned, deleteSquad, finaliseSquad, inviteToTrial, markOutcome, moveAgeGroup, placePlayer, saveSquad, saveWelcome, sendTeamEmail, setAttendance, unlockSquad, type Outcome } from '@/selections/v2'
+import { SelectionError, assignAllUnassigned, deleteSquad, finaliseSquad, markOutcome, moveAgeGroup, placePlayer, saveSquad, saveWelcome, sendTeamEmail, setAttendance, unlockSquad, type Outcome } from '@/selections/v2'
 import type { PositionGroup } from '@/selections/flow'
 
 /** Selections (Management only). Form actions redirect back with ?done= / ?error=; board actions return a result. */
@@ -41,8 +41,15 @@ export async function trialistAction(fd: FormData) {
       const session = Number(fd.get(invite === 'bulk' ? 'session' : `session-${invite}`))
       if (!ids.length) go(back, 'error', 'Tick at least one player.')
       if (!session) go(back, 'error', 'Choose a trial to invite them to.')
-      const r = await inviteToTrial(p, { ids, session, by: me! })
-      msg = `Invite sent to ${r.sent} famil${r.sent === 1 ? 'y' : 'ies'}.`
+      const { queueOrSendInvite } = await import('@/selections/trial-group-service')
+      let sentNow = 0
+      const held: string[] = []
+      for (const id of ids) {
+        const r = await queueOrSendInvite(p, id, session, me!)
+        if (r.queued) held.push(`${r.group} (${r.when})`)
+        else sentNow++
+      }
+      msg = [sentNow && `Invite sent to ${sentNow} famil${sentNow === 1 ? 'y' : 'ies'}.`, held.length && `${held.length} held for their group’s decision date: ${[...new Set(held)].join(', ')}.`].filter(Boolean).join(' ')
     } else {
       const [idPart, outPart] = one ? one.split(':') : [null, String(fd.get('outcome') ?? '')]
       const ids = idPart ? [Number(idPart)] : fd.getAll('ids').map(Number).filter(Boolean)
@@ -89,7 +96,7 @@ export async function trialSessionAction(fd: FormData) {
   const startAt = localToUtc(date, start)
   const minutes = /^\d{2}:\d{2}$/.test(end) ? Math.round((localToUtc(date, end).getTime() - startAt.getTime()) / 60000) : 60
   if (minutes <= 0) go(back, 'error', 'The end time must be after the start time.')
-  await (await payload()).create({
+  const created = await (await payload()).create({
     collection: 'trial-sessions',
     overrideAccess: true,
     data: {
@@ -103,6 +110,18 @@ export async function trialSessionAction(fd: FormData) {
       status: fd.get('publish') === 'on' ? 'published' : 'draft',
     },
   })
+  // Trial group: an existing one, or a new one for this round
+  const groupChoice = s('group')
+  if (groupChoice) {
+    const p = await payload()
+    if (groupChoice === 'new') {
+      const round = Number(s('round'))
+      if (round) await p.create({ collection: 'trial-groups', overrideAccess: true, data: { round, name: s('newGroup') || created.title, sessions: [created.id] } })
+    } else {
+      const g = await p.findByID({ collection: 'trial-groups', id: Number(groupChoice), depth: 0, overrideAccess: true, disableErrors: true })
+      if (g) await p.update({ collection: 'trial-groups', id: g.id, overrideAccess: true, data: { sessions: [...(g.sessions ?? []).map((x) => (typeof x === 'object' ? x.id : x)), created.id] } })
+    }
+  }
   refresh()
   go(back, 'done', fd.get('publish') === 'on' ? 'Trial added and opened for bookings — families waiting in those age groups have been told.' : 'Trial added. Invite players from the Trialists page.')
 }
@@ -183,7 +202,8 @@ export async function sendOutcomesAction(fd: FormData) {
   if (fd.get('confirm') !== 'on') go(back, 'error', 'Tick the box to confirm the emails are ready to send.')
   const p = await payload()
   const { sendQueued } = await import('@/selections/service')
-  const res = await sendQueued(p, Number(fd.get('round')), me!, await getAgeRules(p))
+  const { notInGroups } = await import('@/selections/trial-group-service')
+  const res = await sendQueued(p, Number(fd.get('round')), me!, await getAgeRules(p), await notInGroups(p, Number(fd.get('round'))))
   if (!res.ok) go(back, 'error', res.error)
   const r = res as Extract<typeof res, { ok: true }>
   const parts = [r.selected && `${r.selected} selected`, r.successful && `${r.successful} successful`, r.unsuccessful && `${r.unsuccessful} unsuccessful`].filter(Boolean).join(', ')

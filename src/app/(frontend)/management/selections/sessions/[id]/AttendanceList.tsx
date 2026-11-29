@@ -2,11 +2,13 @@
 
 import { useState, useTransition } from 'react'
 import { attendanceAction } from '../../v2-actions'
+import { sessionDoneAction } from '../../groups/actions'
 
 type Row = { id: number; name: string; group: string; attended: boolean; phone: string; parent: string }
 
 /** Tap a player to mark them here (tap again to undo). Saves straight away. */
-export function AttendanceList({ rows }: { rows: Row[] }) {
+export function AttendanceList({ rows, sessionId, doneAt }: { rows: Row[]; sessionId: number; doneAt: string | null }) {
+  const [done, setDone] = useState(Boolean(doneAt))
   const [state, setState] = useState<Record<number, boolean>>(Object.fromEntries(rows.map((r) => [r.id, r.attended])))
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
@@ -46,6 +48,19 @@ export function AttendanceList({ rows }: { rows: Row[] }) {
         </section>
       ))}
       {rows.length === 0 && <p className="text-muted">Nobody is invited to this trial yet. Invite players from the Trialists page.</p>}
+      {rows.length > 0 && (
+        <div className="border-t border-line pt-5">
+          {done ? (
+            <p className="flex flex-wrap items-center gap-3 text-sm" data-attendance-done>
+              <span className="text-emerald-300">✓ Attendance done for this night.</span>
+              <button type="button" onClick={() => start(async () => { const r = await sessionDoneAction(sessionId, false); if (r.error) setError(r.error); else setDone(false) })} className="underline">Undo</button>
+            </p>
+          ) : (
+            <button type="button" onClick={() => start(async () => { const r = await sessionDoneAction(sessionId, true); if (r.error) setError(r.error); else setDone(true) })} className="min-h-12 w-full bg-white px-5 text-sm font-semibold uppercase tracking-[0.12em] text-black">Attendance done</button>
+          )}
+          <p className="mt-2 text-xs text-muted">When every night in the trial group is done, the after-trial emails are queued for 7pm.</p>
+        </div>
+      )}
     </div>
   )
 }

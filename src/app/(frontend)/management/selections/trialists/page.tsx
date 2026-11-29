@@ -10,6 +10,7 @@ import { entryStatusLabel } from '@/selections/entries'
 import { SelectionsNav, Flash } from '../_shared/Nav'
 import { href, selectionContext, type Search } from '../_shared/ctx'
 import { trialistAction } from '../v2-actions'
+import { CHIP_CLASS, CHIP_LABEL } from '@/selections/trial-groups'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
@@ -38,6 +39,8 @@ export default async function TrialistsPage({ searchParams }: { searchParams: Pr
   const queued = (data?.entries ?? []).filter((e) => e.outcomeQueued).length
   const back = href('/management/selections/trialists', { program, round: round?.id, age, session: sessionId, stage, q: sp.q })
   const progLabel = PROGRAMS.find((x) => x.key === program)!.label
+  const { groupsForRound, groupSummary } = await import('@/selections/trial-group-service')
+  const chips = round ? await Promise.all((await groupsForRound(p, round.id)).filter((g) => g.attendanceCompleteAt && g.outcomes?.status !== 'released').map((g) => groupSummary(p, g))) : []
 
   return (
     <div className="space-y-6">
@@ -50,7 +53,7 @@ export default async function TrialistsPage({ searchParams }: { searchParams: Pr
         ages={data?.ages ?? []}
         queued={queued}
         title="Trialists"
-        intro="Everyone registered for a trial without an outcome yet. Marking an outcome sends nothing — emails go when you press Send outcome emails."
+        intro="Everyone registered for a trial without an outcome yet. Marking an outcome sends nothing — players in a trial group hear together on the group’s decision date; anyone else when you press Send outcome emails."
         extra={
           <>
             <label className="grid gap-1 text-xs text-muted">Trial
@@ -72,6 +75,13 @@ export default async function TrialistsPage({ searchParams }: { searchParams: Pr
         }
       />
       <Flash done={sp.done} error={sp.error} />
+      {chips.length > 0 && (
+        <ul className="flex flex-wrap gap-2 text-sm" aria-label="Trial groups status">
+          {chips.map(({ g, prog, chip }) => (
+            <li key={g.id}><Link href={href(`/management/selections/groups/${g.id}`, { program, round: round?.id })} className={`inline-flex items-center gap-2 border px-3 py-1.5 ${CHIP_CLASS[chip]}`} data-group-chip={chip}>{g.name} · {CHIP_LABEL[chip]} · {prog.decided} of {prog.total} decided</Link></li>
+          ))}
+        </ul>
+      )}
       {!round && <p className="text-muted">No {progLabel} rounds yet — they’re created when the first family registers.</p>}
       {round && (
         <form action={trialistAction} aria-label="Trialists">

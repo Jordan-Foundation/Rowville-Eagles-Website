@@ -5,12 +5,14 @@ import { PROGRAMS, type ProgramKey } from '@/selections/flow'
 import { href } from './ctx'
 
 const TABS = [
+  { key: 'groups', label: 'Trial groups' },
   { key: 'trialists', label: 'Trialists' },
   { key: 'selected', label: 'Selected' },
   { key: 'sessions', label: 'Trial sessions' },
   { key: 'unsuccessful', label: 'Unsuccessful' },
   { key: 'outcomes', label: 'Send outcome emails' },
   { key: 'messages', label: 'Email templates' },
+  { key: 'settings', label: 'Trial settings' },
 ] as const
 
 /**

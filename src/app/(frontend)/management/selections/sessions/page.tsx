@@ -29,6 +29,8 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
   // Age groups to offer: MiniRoos up to juniors for this season
   const years = Array.from({ length: 14 }, (_, i) => rules.season - rules.miniMin - i).filter((y) => groupInfo(y, rules).kind !== 'too-young')
   const back = href('/management/selections/sessions', { program, round: round?.id, age })
+  const { docs: groups } = round ? await p.find({ collection: 'trial-groups', where: { round: { equals: round.id }, 'outcomes.status': { not_equals: 'released' } }, sort: 'firstTrialAt', limit: 100, depth: 0, overrideAccess: true, pagination: false }) : { docs: [] }
+  const groupOf = (id: number) => groups.find((g) => (g.sessions ?? []).some((x) => (typeof x === 'object' ? x.id : x) === id))
   return (
     <div className="space-y-8">
       <SelectionsNav active="sessions" program={program} rounds={rounds} round={round} age={age} ages={years} queued={(data?.entries ?? []).filter((e) => e.outcomeQueued).length} title="Trial sessions" intro="Add trials, see who’s invited, and tick attendance on the day (works on a phone)." />
@@ -41,6 +43,7 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
               <span>
                 <strong>{formatDate(s.start, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}</strong>
                 <span className="block text-muted">{s.title} · {(s.birthYears ?? []).map((y) => groupLabel(y)).join(', ')} · {s.location || '208 Dandelion Drive, Rowville'}{s.status === 'published' ? ' · open for bookings' : s.status === 'draft' ? ' · invite only' : ' · closed'}</span>
+                {groupOf(s.id) && <Link href={href(`/management/selections/groups/${groupOf(s.id)!.id}`, { program, round: round?.id })} className="block text-xs underline" data-session-group>Trial group: {groupOf(s.id)!.name}</Link>}
               </span>
               <span className="flex items-center gap-4">
                 <span className="text-muted">{count(s.id)} invited · {count(s.id, true)} attended</span>
@@ -70,6 +73,18 @@ export default async function SessionsPage({ searchParams }: { searchParams: Pro
           </div>
         </fieldset>
         <label className="grid gap-1 text-sm">Name (optional)<input name="title" placeholder="e.g. Second-chance trial" className={input} /></label>
+        {round && <input type="hidden" name="round" value={round.id} />}
+        <div className="flex flex-wrap gap-3">
+          <label className="grid gap-1 text-sm">Trial group
+            <select name="group" defaultValue="" className={input}>
+              <option value="">No group</option>
+              {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              <option value="new">New group…</option>
+            </select>
+          </label>
+          <label className="grid flex-1 gap-1 text-sm">New group name<input name="newGroup" placeholder="e.g. U10 Boys (if “New group…”)" className={input} /></label>
+        </div>
+        <p className="text-xs text-muted">A trial group is one intake’s nights (e.g. Tuesday + Thursday). Selection is due within a week of its first night, and every family hears on the same day.</p>
         <label className="grid gap-1 text-sm">What to bring<textarea name="whatToBring" rows={2} defaultValue="Boots, shin pads, water bottle and a ball if you have one. Please arrive 10 minutes early." className={input} /></label>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="publish" className="mt-1" /> <span>Open for bookings on the website now — this emails every family waiting for trial dates in these age groups. Leave unticked to invite players yourself from the Trialists page.</span></label>
         <button className="min-h-11 bg-white px-5 text-xs font-semibold uppercase tracking-[0.15em] text-black">Add trial</button>

@@ -129,11 +129,11 @@ export function renderOutcome(e: SelectionEntry, round: SelectionRound, rules: A
 }
 
 /** Send every queued outcome in the round. Called only from Review & send, after staff confirm. */
-export async function sendQueued(payload: Payload, roundId: number, actor: User, rules: AgeRules) {
+export async function sendQueued(payload: Payload, roundId: number, actor: User | null, rules: AgeRules, onlyIds?: number[]) {
   const data = await loadRound(payload, roundId)
   if (!data) return { ok: false as const, error: 'Round not found.' }
   const { round } = data
-  const queued = data.entries.filter((e) => e.outcomeQueued)
+  const queued = data.entries.filter((e) => e.outcomeQueued && (!onlyIds || onlyIds.includes(e.id)))
   const trialDates = await lastTrialDates(payload, queued.map((e) => e.id))
   const brand = round.kind === 'tournament' && round.program && typeof round.program === 'object' && (round.program as Program).brand === 'academy' ? 'academy' : 'club'
   const result = { selected: 0, successful: 0, unsuccessful: 0, emailed: 0, failed: [] as string[] }
@@ -153,7 +153,7 @@ export async function sendQueued(payload: Payload, roundId: number, actor: User,
           id: e.id,
           overrideAccess: true,
           context: { skipOffer: true },
-          data: { status: 'offered', offeredTeam: squad?.finalisedAt ? rel(squad.team) : null, registrationProgram: rel(round.program), outcomeQueued: null, outcomeSentAt: now, outcomeSentBy: actor.id, selectedAt: now, paymentDueAt: due, remindersSent: [] },
+          data: { status: 'offered', offeredTeam: squad?.finalisedAt ? rel(squad.team) : null, registrationProgram: rel(round.program), outcomeQueued: null, outcomeSentAt: now, outcomeSentBy: actor?.id ?? null, selectedAt: now, paymentDueAt: due, remindersSent: [] },
         })
         const fresh = await payload.findByID({ collection: 'selection-entries', id: e.id, depth: 0, overrideAccess: true })
         await sendOffer(payload, fresh, undefined, { subject: r.subject, heading: r.heading, bodyHtml: r.bodyHtml, cta: { label: 'Complete registration', href: payUrl(e) } })
@@ -165,7 +165,7 @@ export async function sendQueued(payload: Payload, roundId: number, actor: User,
           id: e.id,
           overrideAccess: true,
           context: { skipOffer: true },
-          data: { status: r.kind === 'selected' ? 'selected' : 'unsuccessful', outcomeQueued: null, outcomeSentAt: now, outcomeSentBy: actor.id, ...(r.kind === 'selected' ? { selectedAt: now, paymentDueAt: due, remindersSent: [] } : {}) },
+          data: { status: r.kind === 'selected' ? 'selected' : 'unsuccessful', outcomeQueued: null, outcomeSentAt: now, outcomeSentBy: actor?.id ?? null, ...(r.kind === 'selected' ? { selectedAt: now, paymentDueAt: due, remindersSent: [] } : {}) },
         })
         if (r.kind === 'selected' || e.outcomeEmail !== false) {
           const html = emailLayout(brand, [{ heading: r.heading, intro: r.bodyHtml, ...(r.kind === 'selected' ? { cta: { label: 'Complete registration', href: payUrl(e) } } : {}) }])

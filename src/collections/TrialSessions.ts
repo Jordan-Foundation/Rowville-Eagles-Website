@@ -31,6 +31,10 @@ export const TrialSessions: CollectionConfig = {
     },
     { name: 'birthYears', label: 'Years of birth', type: 'number', hasMany: true, required: true, admin: { description: 'Which age groups trial on this night, by year of birth — e.g. 2017, 2018' } },
     { name: 'location', type: 'text', defaultValue: '208 Dandelion Drive, Rowville' },
+    { type: 'row', fields: [
+      { name: 'attendanceDoneAt', label: 'Attendance done', type: 'date', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' }, description: 'Set when Management presses “Attendance done” on the night’s tick list' } },
+      { name: 'attendanceDoneBy', type: 'relationship', relationTo: 'users', admin: { readOnly: true } },
+    ] },
     { name: 'whatToBring', type: 'textarea', defaultValue: 'Boots, shin pads, water bottle and a ball if you have one. Please arrive 10 minutes early.' },
     {
       name: 'status',
