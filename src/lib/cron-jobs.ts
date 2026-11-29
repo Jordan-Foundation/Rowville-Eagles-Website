@@ -61,6 +61,7 @@ export const cronJobs: Record<string, Record<string, Job>> = {
     trialFamilyReminders: async (payload) => (await import('./follow-ups')).sendTrialReminders(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
     trialFollowUps: async (payload) => (await import('./follow-ups')).sendTrialFollowUps(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
     bookingRecovery: async (payload) => (await import('./follow-ups')).sendRecoveryEmails(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
+    paymentPlans: async (payload) => (await import('../finance/assist/plans')).runPaymentPlans(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
     trialGroups: async (payload) => (await import('../selections/trial-group-service')).runTrialGroups(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
     selectionPreferences: async (payload) => (await import('../selections/prefs')).sendPrefsReminders(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
     tournamentInvites: async (payload) => (await import('../tournaments/service')).sweepInvites(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),

@@ -101,6 +101,7 @@ export async function runSelectionReminders(payload: Payload, now = new Date()) 
   })
   const result = { checked: docs.length, sent: 0 }
   for (const e of docs) {
+    if (e.heldForReview) continue // place held while a request for help is reviewed
     const round = e.round as SelectionRound
     const d = reminderDue(e, (round.reminderDays as number[] | null) ?? [3, 1], now)
     if (d === null) continue
@@ -120,7 +121,7 @@ export async function releaseEntries(payload: Payload, ids: number[], o: { email
   const { docs } = await payload.find({ pagination: false, collection: 'selection-entries', where: { id: { in: ids } }, limit: ids.length, depth: 1, overrideAccess: true })
   let released = 0
   for (const e of docs) {
-    if (!awaitingPayment(e)) continue
+    if (!awaitingPayment(e) || e.heldForReview) continue
     await payload.update({ collection: 'selection-entries', id: e.id, overrideAccess: true, context: { skipOffer: true }, data: { status: 'released', releasedAt: new Date().toISOString(), outcomeSentBy: o.actorId } })
     // Rowville: withdraw the registration offer on the player record
     if (e.kind === 'rowville' && e.participant) {

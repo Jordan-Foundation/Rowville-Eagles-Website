@@ -4,23 +4,28 @@ import { PayeeChip } from '@/components/PayeeChip'
 import { ReferralCodeField } from '@/components/forms/ReferralCodeField'
 
 import { PolicyLink } from '@/components/PolicyLink'
-import { useActionState } from 'react'
-import { useFormStatus } from 'react-dom'
+import { useActionState, useState } from 'react'
+import { createPortal, useFormStatus } from 'react-dom'
 import { Field, Fieldset, Input, inputCls } from '@/components/forms/Field'
 import { DAY_OPTIONS, NIGHT_OPTIONS, SURVEY_WORDING } from '@/selections/flow'
 import { payForSelection, type PayState } from './actions'
+import { AssistanceModal, type Assist } from './AssistanceModal'
 
 const radio = 'flex min-h-12 items-center gap-3 rounded-xl border border-line px-4 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand/10'
 
-export function PayForm({ refCode, token, price, defaults, payeeLabel, askPrefs }: { payeeLabel: string; refCode: string; token?: string; price: string; askPrefs?: boolean; defaults: { medical?: string; emergencyName?: string; emergencyPhone?: string; photoConsent?: boolean; trainingNights?: string | null; gameDay?: string | null } }) {
+export function PayForm({ refCode, token, price, defaults, payeeLabel, askPrefs, assist }: { payeeLabel: string; refCode: string; token?: string; price: string; askPrefs?: boolean; assist?: Assist | null; defaults: { medical?: string; emergencyName?: string; emergencyPhone?: string; photoConsent?: boolean; trainingNights?: string | null; gameDay?: string | null } }) {
   const [state, action] = useActionState<PayState, FormData>(payForSelection, {})
   const v = state.values ?? {}
+  const [plan, setPlan] = useState<'' | 'monthly' | 'fortnightly'>((v.plan as 'monthly' | 'fortnightly') ?? '')
+  const [helpOpen, setHelpOpen] = useState(false)
+  const rows = plan && assist ? assist.plans[plan] : null
   const nights = v.trainingNights ?? defaults.trainingNights ?? ''
   const day = v.gameDay ?? defaults.gameDay ?? ''
   return (
     <form action={action} className="space-y-6">
       <input type="hidden" name="ref" value={refCode} />
       {token && <input type="hidden" name="t" value={token} />}
+      <input type="hidden" name="plan" value={rows ? plan : ''} />
       {askPrefs && (
         <section className="space-y-5 rounded-2xl border border-line p-5" aria-label="Training and game day preferences" data-accept-prefs>
           <div>
@@ -56,17 +61,30 @@ export function PayForm({ refCode, token, price, defaults, payeeLabel, askPrefs 
         <span>I agree to the club’s <PolicyLink k="codeOfConduct">Code of Conduct</PolicyLink>, <PolicyLink k="childSafe">Child Safe policy</PolicyLink> and <PolicyLink k="refunds">registration and refund terms</PolicyLink>.</span>
       </label>
       {state.error && <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-700">{state.error}</p>}
+      {rows && (
+        <section className="rounded-2xl border border-brand/50 bg-brand/5 p-4 text-sm" aria-label="Your payment plan" data-plan-summary={plan}>
+          <p className="font-semibold">Payment plan · {plan === 'monthly' ? 'monthly' : 'fortnightly'} · {rows.length} payments</p>
+          <ul className="mt-2 space-y-0.5">{rows.map((r) => <li key={r.n} className="flex justify-between gap-3"><span>{r.when}</span><span>{r.amount}</span></li>)}</ul>
+          <button type="button" onClick={() => setPlan('')} className="mt-2 text-xs underline">Pay in full instead</button>
+        </section>
+      )}
       {payeeLabel && <PayeeChip label={payeeLabel} />}
-      <Submit price={price} />
+      <Submit price={rows ? rows[0].amount : price} plan={Boolean(rows)} />
+      {assist && (
+        <p className="text-center">
+          <button type="button" onClick={() => setHelpOpen(true)} className="text-sm text-muted underline underline-offset-4 hover:text-ink" data-assist-link>Need financial assistance?</button>
+        </p>
+      )}
+      {helpOpen && assist && createPortal(<AssistanceModal assist={assist} refCode={refCode} token={token} onClose={() => setHelpOpen(false)} onChoosePlan={(f) => setPlan(f)} />, document.body)}
     </form>
   )
 }
 
-function Submit({ price }: { price: string }) {
+function Submit({ price, plan }: { price: string; plan?: boolean }) {
   const { pending } = useFormStatus()
   return (
     <button type="submit" disabled={pending} className="w-full rounded-full bg-accent px-6 py-4 font-semibold text-accent-ink hover:brightness-110 disabled:opacity-60">
-      {pending ? 'Starting payment…' : `Pay ${price} & complete registration`}
+      {pending ? 'Starting payment…' : plan ? `Pay ${price} today & start my plan` : `Pay ${price} & complete registration`}
     </button>
   )
 }

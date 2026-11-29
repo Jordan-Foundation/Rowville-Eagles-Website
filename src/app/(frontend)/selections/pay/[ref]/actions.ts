@@ -39,8 +39,17 @@ export async function payForSelection(_prev: PayState, fd: FormData): Promise<Pa
 
   const reference = newReference(payee)
   const accountId = (typeof entry.account === 'object' ? entry.account?.id : entry.account) ?? undefined
-  const promo = await findDiscount(p, accountId, [{ target: round.kind === 'tournament' ? { kind: 'tournament', roundId: round.id } : { kind: 'program', programId: program.id, programType: program.type }, amount: fee }])
-  const due = Math.round((fee - (promo?.off ?? 0)) * 100) / 100
+  // A scholarship covering part of the fee comes off first (directors only ever see the amount)
+  const credit = round.kind === 'rowville' ? Math.min(fee, entry.scholarshipCredit ?? 0) : 0
+  const base = Math.round((fee - credit) * 100) / 100
+  const promo = await findDiscount(p, accountId, [{ target: round.kind === 'tournament' ? { kind: 'tournament', roundId: round.id } : { kind: 'program', programId: program.id, programType: program.type }, amount: base }])
+  const due = Math.round((base - (promo?.off ?? 0)) * 100) / 100
+  // Payment plan (Rowville registration): pay the first instalment now, the card is saved for the rest
+  const planChoice = round.kind === 'rowville' && ['monthly', 'fortnightly'].includes(s('plan')) ? (s('plan') as 'monthly' | 'fortnightly') : null
+  const { planAllowed, planSchedule } = await import('@/finance/assist/plan-rules')
+  const settings = planChoice ? await (await import('@/finance/assist/plans')).planSettings(p) : null
+  if (planChoice && !planAllowed(due, planChoice, settings!)) return fail('A payment plan isn’t available for this amount — please pay in full, or contact us.')
+  const schedule = planChoice ? planSchedule(due, planChoice, new Date(), settings!) : null
   const booking = await p.create({
     collection: 'bookings',
     overrideAccess: true,
@@ -50,7 +59,9 @@ export async function payForSelection(_prev: PayState, fd: FormData): Promise<Pa
       program: program.id,
       status: 'pending',
       payee,
-      amount: due,
+      amount: schedule ? schedule[0].amount : due,
+      ...(schedule ? { planFrequency: planChoice!, planTotal: due } : {}),
+      ...(credit > 0 ? { scholarshipApplied: true } : {}),
       discount: promo?.off,
       promotion: promo?.promotion,
       bookingType: 'enrolment',
@@ -83,8 +94,11 @@ export async function payForSelection(_prev: PayState, fd: FormData): Promise<Pa
       kind: 'booking',
       reference,
       email: entry.contact.email,
-      items: [{ name: round.kind === 'tournament' ? `${program.title} — ${squad?.name ?? 'registration'}` : program.title, description: `${entry.player.firstName} ${entry.player.lastName}`, unitAmount: fee, quantity: 1 }],
-      discount: promo ? { amount: promo.off, label: promo.label } : null,
+      items: schedule
+        ? [{ name: `${program.title} — payment 1 of ${schedule.length}`, description: `${entry.player.firstName} ${entry.player.lastName} · payment plan`, unitAmount: schedule[0].amount, quantity: 1 }]
+        : [{ name: round.kind === 'tournament' ? `${program.title} — ${squad?.name ?? 'registration'}` : program.title, description: `${entry.player.firstName} ${entry.player.lastName}`, unitAmount: base, quantity: 1 }],
+      discount: !schedule && promo ? { amount: promo.off, label: promo.label } : null,
+      ...(schedule ? { saveCardFor: { note: `Your card will be saved for the remaining ${schedule.length - 1} payments of your plan. No extra fees.` } } : {}),
       cancelPath: `/selections/pay/${entry.reference}${s('t') ? `?t=${s('t')}` : ''}`,
     })
     if (checkout.sessionId) await p.update({ collection: 'bookings', id: booking.id, data: { stripeCheckoutId: checkout.sessionId }, overrideAccess: true })
@@ -95,4 +109,26 @@ export async function payForSelection(_prev: PayState, fd: FormData): Promise<Pa
     return fail(checkoutFailMessage(e, 'We couldn’t start the payment. Please try again shortly.'))
   }
   redirect(url)
+}
+
+export type AssistState = { ok?: boolean; error?: string }
+
+/** "Apply for a scholarship" from the registration page (the family's private link or their login). */
+export async function applyScholarshipAction(_prev: AssistState, fd: FormData): Promise<AssistState> {
+  const s = (k: string, max = 2000) => String(fd.get(k) ?? '').trim().slice(0, max)
+  const data = await loadPayable(s('ref'), s('t'))
+  if (!data) return { error: 'This link isn’t valid any more. Please log in to your account or contact us.' }
+  if (data.round.kind !== 'rowville') return { error: 'Scholarships are for Rowville Eagles registration.' }
+  if (fd.get('understand') !== 'on') return { error: 'Please tick the box to confirm you understand how applications are reviewed.' }
+  const level = s('supportLevel')
+  if (!['full', 'part', 'unsure'].includes(level)) return { error: 'Please choose what level of support would help.' }
+  if (!s('parentName') || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s('email'))) return { error: 'Please add your name and email so we can get back to you.' }
+  try {
+    const { applyForScholarship } = await import('@/finance/assist/scholarships')
+    await applyForScholarship(data.p, data.entry, { parentName: s('parentName', 120), email: s('email', 200), mobile: s('mobile', 40), players: s('players', 200), supportLevel: level as 'full' | 'part' | 'unsure', situation: s('situation', 3000), wantsPlan: (['yes', 'no'].includes(s('wantsPlan')) ? s('wantsPlan') : null) as 'yes' | 'no' | null, other: s('other') })
+  } catch (e) {
+    const { ScholarshipError } = await import('@/finance/assist/scholarships')
+    return { error: e instanceof ScholarshipError ? e.message : 'Something went wrong — please try again.' }
+  }
+  return { ok: true }
 }

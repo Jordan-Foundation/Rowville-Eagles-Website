@@ -1,4 +1,5 @@
 import type { CollectionAfterChangeHook, CollectionAfterDeleteHook, CollectionConfig, GlobalConfig } from 'payload'
+import { assistanceSettingsFields } from './assist/collections'
 import { isAdmin } from '../access'
 
 /**
@@ -245,6 +246,7 @@ export const FinanceSettings: GlobalConfig = {
       { name: 'reportDay', type: 'select', defaultValue: '1', options: [{ label: 'Monday', value: '1' }, { label: 'Tuesday', value: '2' }, { label: 'Sunday', value: '0' }] },
       { name: 'reportHour', label: 'Hour (0–23, Melbourne)', type: 'number', defaultValue: 9, min: 0, max: 23 },
     ] },
+    assistanceSettingsFields,
     { name: 'gmail', type: 'group', admin: { description: 'Connected from Management → Finance → Settings' }, fields: [
       { type: 'row', fields: [{ name: 'email', type: 'text', admin: readOnly }, { name: 'connectedAt', type: 'date', admin: readOnly }, { name: 'lastCheckedAt', type: 'date', admin: readOnly }] },
       { name: 'refreshToken', type: 'text', admin: { hidden: true }, access: { read: () => false } },

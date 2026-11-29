@@ -181,6 +181,15 @@ export const Users: CollectionConfig = {
       admin: { readOnly: true, position: 'sidebar', description: 'The one reminder sent to a guest who hasn’t set up their account yet', date: { pickerAppearance: 'dayAndTime' } },
     },
     {
+      name: 'canSeeScholarships',
+      label: 'Can see scholarships (directors)',
+      type: 'checkbox',
+      defaultValue: false,
+      saveToJWT: true,
+      access: { create: isAdminField, update: isAdminField },
+      admin: { position: 'sidebar', description: 'Only directors: scholarship applications, decisions and amounts.' },
+    },
+    {
       name: 'roles',
       type: 'select',
       hasMany: true,

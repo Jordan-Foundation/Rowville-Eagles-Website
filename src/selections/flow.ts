@@ -38,7 +38,9 @@ export function trialistStage(e: E, invites: Invite[]): 'another_trial' | 'atten
 export const STAGE_LABEL = { registered: 'Registered interest', invited: 'Invited', attended: 'Attended', another_trial: 'Needs another trial' } as const
 
 /** Not paid yet (offer sent or still to send) — shown as "NP" on the depth chart. */
-export const notPaid = (e: Pick<SelectionEntry, 'status'>) => e.status !== 'registered'
+export const notPaid = (e: Pick<SelectionEntry, 'status'> & Partial<Pick<SelectionEntry, 'heldForReview' | 'planOverdue'>>) =>
+  // A place held while a request for help is reviewed isn't shown as unpaid; a payment plan behind on a payment is
+  (e.status !== 'registered' && !e.heldForReview) || Boolean(e.planOverdue)
 
 /** The training nights / game day questions (asked when the family accepts the place; can be changed until teams are finalised). */
 export const NIGHT_OPTIONS = [
