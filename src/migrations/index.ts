@@ -98,6 +98,7 @@ import * as migration_20261123_091321_portal_updates from './20261123_091321_por
 import * as migration_20261123_200302_follow_ups from './20261123_200302_follow_ups';
 import * as migration_20261124_000000_why_us_session_lengths from './20261124_000000_why_us_session_lengths';
 import * as migration_20261124_010000_camp_hours from './20261124_010000_camp_hours';
+import * as migration_20261129_084442_offer_preferences from './20261129_084442_offer_preferences';
 
 export const migrations = [
   {
@@ -598,6 +599,11 @@ export const migrations = [
   {
     up: migration_20261124_010000_camp_hours.up,
     down: migration_20261124_010000_camp_hours.down,
-    name: '20261124_010000_camp_hours'
+    name: '20261124_010000_camp_hours',
+  },
+  {
+    up: migration_20261129_084442_offer_preferences.up,
+    down: migration_20261129_084442_offer_preferences.down,
+    name: '20261129_084442_offer_preferences',
   },
 ];

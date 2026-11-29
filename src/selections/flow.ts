@@ -40,6 +40,42 @@ export const STAGE_LABEL = { registered: 'Registered interest', invited: 'Invite
 /** Not paid yet (offer sent or still to send) — shown as "NP" on the depth chart. */
 export const notPaid = (e: Pick<SelectionEntry, 'status'>) => e.status !== 'registered'
 
+/** The training nights / game day questions (asked when the family accepts the place; can be changed until teams are finalised). */
+export const NIGHT_OPTIONS = [
+  { value: 'mon_wed', label: 'Monday & Wednesday' },
+  { value: 'tue_thu', label: 'Tuesday & Thursday' },
+  { value: 'none', label: 'No preference – happy with either' },
+] as const
+export const DAY_OPTIONS = [
+  { value: 'sat', label: 'Saturday' },
+  { value: 'sun', label: 'Sunday' },
+  { value: 'none', label: 'No preference – happy with either' },
+] as const
+export type NightPref = (typeof NIGHT_OPTIONS)[number]['value']
+export type DayPref = (typeof DAY_OPTIONS)[number]['value']
+
+/** Both answers from a form, or null if either is missing or not one of the options. */
+export function readPrefs(get: (k: string) => unknown): { trainingNights: NightPref; gameDay: DayPref } | null {
+  const n = String(get('trainingNights') ?? '')
+  const d = String(get('gameDay') ?? '')
+  const night = NIGHT_OPTIONS.find((o) => o.value === n)
+  const day = DAY_OPTIONS.find((o) => o.value === d)
+  return night && day ? { trainingNights: night.value, gameDay: day.value } : null
+}
+
+/**
+ * One reminder to answer the preferences: a paid Rowville registration with no answer yet, 2 days after paying,
+ * while the team isn't finalised, between 9am and 7pm (Melbourne). Never twice.
+ */
+export function prefsReminderDue(
+  e: Pick<SelectionEntry, 'kind' | 'status' | 'paidAt' | 'prefs'>,
+  o: { finalised: boolean; now: Date; localHour: number },
+) {
+  if (e.kind !== 'rowville' || e.status !== 'registered' || e.prefs?.answeredAt || e.prefs?.remindedAt || o.finalised) return false
+  if (!e.paidAt || o.now.getTime() - new Date(e.paidAt).getTime() < 2 * 86_400_000) return false
+  return o.localHour >= 9 && o.localHour < 19
+}
+
 export const TRAINING_TAG = { mon_wed: 'Mon/Wed', tue_thu: 'Tue/Thu', none: null } as const
 export const GAME_TAG = { sat: 'Sat', sun: 'Sun', none: null } as const
 

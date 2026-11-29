@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { finaliseWarnings, isSuccessful, isTrialist, isUnsuccessful, notPaid, positionGroupOf, prefTags, prefsEditable, SURVEY_WORDING, teamCounts, trialistStage, kindOf, programOf } from '@/selections/flow'
-import { DEFAULT_TEMPLATES, OLD_DEFAULTS, fill } from '@/selections/templates'
+import { DAY_OPTIONS, finaliseWarnings, isSuccessful, isTrialist, isUnsuccessful, NIGHT_OPTIONS, notPaid, positionGroupOf, prefTags, prefsEditable, prefsReminderDue, readPrefs, SURVEY_WORDING, teamCounts, trialistStage, kindOf, programOf } from '@/selections/flow'
+import { DEFAULT_TEMPLATES, OLD_DEFAULTS, SUPERSEDED, fill } from '@/selections/templates'
 
 type S = Parameters<typeof isTrialist>[0]
 const e = (status: string, outcomeQueued: string | null = null, extra: Partial<S> = {}) => ({ status, outcomeQueued, ...extra }) as S
@@ -87,5 +87,37 @@ describe('outcome templates', () => {
     expect(DEFAULT_TEMPLATES.successful.body).not.toMatch(/\{team\}/)
     expect(DEFAULT_TEMPLATES.successful.body).toMatch(/\{deadline\}/)
     expect(OLD_DEFAULTS.successful.body).toMatch(/\{team\}/)
+  })
+})
+
+describe('preferences asked when the family accepts', () => {
+  it('both questions offer "No preference – happy with either"', () => {
+    expect(NIGHT_OPTIONS.map((o) => o.label)).toEqual(['Monday & Wednesday', 'Tuesday & Thursday', 'No preference – happy with either'])
+    expect(DAY_OPTIONS.map((o) => o.label)).toEqual(['Saturday', 'Sunday', 'No preference – happy with either'])
+  })
+  it('reads both answers; anything missing or unknown is refused', () => {
+    const f = (o: Record<string, string>) => (k: string) => o[k]
+    expect(readPrefs(f({ trainingNights: 'none', gameDay: 'sun' }))).toEqual({ trainingNights: 'none', gameDay: 'sun' })
+    expect(readPrefs(f({ trainingNights: 'mon_wed' }))).toBeNull()
+    expect(readPrefs(f({ trainingNights: 'fri', gameDay: 'sat' }))).toBeNull()
+  })
+  it('one reminder: paid Rowville registration, unanswered, 2+ days after paying, 9am–7pm, team not finalised', () => {
+    const now = new Date('2027-02-10T03:00:00Z')
+    const base = { kind: 'rowville', status: 'registered', paidAt: '2027-02-07T03:00:00Z', prefs: {} } as never as Parameters<typeof prefsReminderDue>[0]
+    const due = (e: Partial<typeof base>, o: Partial<{ finalised: boolean; localHour: number; now: Date }> = {}) => prefsReminderDue({ ...base, ...e } as typeof base, { finalised: false, now, localHour: 14, ...o })
+    expect(due({})).toBe(true)
+    expect(due({ paidAt: '2027-02-09T03:00:00Z' })).toBe(false) // only a day ago
+    expect(due({ prefs: { answeredAt: '2027-02-08T00:00:00Z' } })).toBe(false)
+    expect(due({ prefs: { remindedAt: '2027-02-09T00:00:00Z' } })).toBe(false) // never twice
+    expect(due({ status: 'offered' })).toBe(false) // not paid: the payment reminders cover them
+    expect(due({ kind: 'tournament' })).toBe(false)
+    expect(due({}, { finalised: true })).toBe(false)
+    expect(due({}, { localHour: 8 })).toBe(false)
+    expect(due({}, { localHour: 19 })).toBe(false)
+  })
+  it('offer email: preferences are part of accepting; rounds holding the old wording get the new one', () => {
+    expect(DEFAULT_TEMPLATES.successful.body).toMatch(/accept the place: tell us your preferred training nights and game day \(or that you’re happy with either\), then complete registration and payment/)
+    expect(SUPERSEDED.successful?.body?.[0]).toMatch(/Pick \{player\}’s shirt number and tell us your preferred training nights/)
+    expect(SUPERSEDED.successful?.body).not.toContain(DEFAULT_TEMPLATES.successful.body)
   })
 })

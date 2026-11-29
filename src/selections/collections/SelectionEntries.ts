@@ -192,14 +192,15 @@ export const SelectionEntries: CollectionConfig = {
         ] },
         {
           name: 'prefs',
-          label: 'Family preferences (after registration)',
+          label: 'Family preferences (asked when they accept)',
           type: 'group',
           admin: { description: 'Can’t be guaranteed — collected to help balance teams' },
           fields: [
             { type: 'row', fields: [
-              { name: 'trainingNights', label: 'Training nights', type: 'select', options: [{ label: 'Monday & Wednesday', value: 'mon_wed' }, { label: 'Tuesday & Thursday', value: 'tue_thu' }, { label: 'No preference', value: 'none' }] },
-              { name: 'gameDay', label: 'Game day', type: 'select', options: [{ label: 'Saturday', value: 'sat' }, { label: 'Sunday', value: 'sun' }, { label: 'No preference', value: 'none' }] },
+              { name: 'trainingNights', label: 'Training nights', type: 'select', options: [{ label: 'Monday & Wednesday', value: 'mon_wed' }, { label: 'Tuesday & Thursday', value: 'tue_thu' }, { label: 'No preference – happy with either', value: 'none' }] },
+              { name: 'gameDay', label: 'Game day', type: 'select', options: [{ label: 'Saturday', value: 'sat' }, { label: 'Sunday', value: 'sun' }, { label: 'No preference – happy with either', value: 'none' }] },
               { name: 'answeredAt', type: 'date', admin: { readOnly: true } },
+              { name: 'remindedAt', label: 'Reminder sent', type: 'date', admin: { readOnly: true } },
             ] },
           ],
         },

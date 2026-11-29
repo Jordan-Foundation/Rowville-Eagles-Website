@@ -7,15 +7,36 @@ import { PolicyLink } from '@/components/PolicyLink'
 import { useActionState } from 'react'
 import { useFormStatus } from 'react-dom'
 import { Field, Fieldset, Input, inputCls } from '@/components/forms/Field'
+import { DAY_OPTIONS, NIGHT_OPTIONS, SURVEY_WORDING } from '@/selections/flow'
 import { payForSelection, type PayState } from './actions'
 
-export function PayForm({ refCode, token, price, defaults, payeeLabel }: { payeeLabel: string; refCode: string; token?: string; price: string; defaults: { medical?: string; emergencyName?: string; emergencyPhone?: string; photoConsent?: boolean } }) {
+const radio = 'flex min-h-12 items-center gap-3 rounded-xl border border-line px-4 text-sm has-[:checked]:border-brand has-[:checked]:bg-brand/10'
+
+export function PayForm({ refCode, token, price, defaults, payeeLabel, askPrefs }: { payeeLabel: string; refCode: string; token?: string; price: string; askPrefs?: boolean; defaults: { medical?: string; emergencyName?: string; emergencyPhone?: string; photoConsent?: boolean; trainingNights?: string | null; gameDay?: string | null } }) {
   const [state, action] = useActionState<PayState, FormData>(payForSelection, {})
   const v = state.values ?? {}
+  const nights = v.trainingNights ?? defaults.trainingNights ?? ''
+  const day = v.gameDay ?? defaults.gameDay ?? ''
   return (
     <form action={action} className="space-y-6">
       <input type="hidden" name="ref" value={refCode} />
       {token && <input type="hidden" name="t" value={token} />}
+      {askPrefs && (
+        <section className="space-y-5 rounded-2xl border border-line p-5" aria-label="Training and game day preferences" data-accept-prefs>
+          <div>
+            <h2 className="text-lg font-semibold">Training nights &amp; game day</h2>
+            <p className="mt-1 text-sm text-muted">{SURVEY_WORDING}</p>
+          </div>
+          <fieldset className="space-y-2">
+            <legend className="mb-2 font-semibold">Preferred training nights</legend>
+            {NIGHT_OPTIONS.map((o) => <label key={o.value} className={radio}><input type="radio" name="trainingNights" value={o.value} required defaultChecked={nights === o.value} /> {o.label}</label>)}
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="mb-2 font-semibold">Preferred game day</legend>
+            {DAY_OPTIONS.map((o) => <label key={o.value} className={radio}><input type="radio" name="gameDay" value={o.value} required defaultChecked={day === o.value} /> {o.label}</label>)}
+          </fieldset>
+        </section>
+      )}
       <Fieldset legend="Player details">
         <div className="sm:col-span-2">
           <Field label="Medical conditions, allergies or injuries" hint="Shared only with coaches and team managers.">
