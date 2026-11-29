@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { GuideLink } from '@/components/GuideLink'
 import { redirect } from 'next/navigation'
 import { payload } from '@/lib/payload'
 import { appPageMetadata, appViewer } from '@/lib/app-viewer'
@@ -23,7 +24,7 @@ export default async function GetTheAppPage() {
       <div>
         <Link href="/account" className="text-sm text-muted hover:text-ink">← My account</Link>
         <p className="eyebrow mt-6 !text-brand">Takes about a minute</p>
-        <h1 className="mt-2 font-[family-name:var(--font-barlow)] text-5xl font-extrabold uppercase">Get the {app.name} app</h1>
+        <h1 className="mt-2 font-[family-name:var(--font-barlow)] text-5xl font-extrabold uppercase">Get the {app.name} app<GuideLink section="add-to-phone" /></h1>
         <ul className="mt-5 grid gap-2 text-sm text-muted sm:grid-cols-2">
           {APP_BENEFITS.map((b) => <li key={b}>✓ {b}</li>)}
         </ul>

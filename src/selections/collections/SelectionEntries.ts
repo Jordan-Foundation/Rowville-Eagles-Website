@@ -169,6 +169,10 @@ export const SelectionEntries: CollectionConfig = {
         ] },
         { name: 'booking', label: 'Registration payment', type: 'relationship', relationTo: 'bookings', admin: { readOnly: true } },
         { type: 'row', fields: [
+          { name: 'pendingInvite', label: 'Next trial (sent with the group’s outcomes)', type: 'relationship', relationTo: 'trial-sessions' },
+          { name: 'anotherNotifiedAt', label: '“Another trial” sent', type: 'date', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
+        ] },
+        { type: 'row', fields: [
           { name: 'selectedAt', type: 'date', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
           { name: 'outcomeSentAt', type: 'date', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
           { name: 'outcomeSentBy', type: 'relationship', relationTo: 'users', admin: { readOnly: true } },

@@ -1,4 +1,5 @@
 import { familyLink, fixtureWindow, reflectionSettings, teamUsesReflections, type Fixture } from '@/reflections/service'
+import { GuideLink } from '@/components/GuideLink'
 import { windowState } from '@/reflections/rules'
 import { hasRole } from '@/access'
 import { ContactButtons, MedicalBadge } from '@/components/coach/ContactButtons'
@@ -81,7 +82,7 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
       <div className="container-x py-14">
         <Link href="/account" className="text-sm text-muted hover:text-ink">← My account</Link>
         <p className="eyebrow mt-6 !text-brand">{tournament ? 'Tournament team' : 'Team'}{team.season ? ` · ${team.season}` : ''}{team.ageGroup ? ` · ${team.ageGroup}` : ''}{team.archived ? ' · archived' : ''}</p>
-        <h1 className="mt-2 font-[family-name:var(--font-barlow)] text-4xl font-extrabold uppercase sm:text-5xl">{teamTitle(team)}</h1>
+        <h1 className="mt-2 font-[family-name:var(--font-barlow)] text-4xl font-extrabold uppercase sm:text-5xl">{teamTitle(team)}<GuideLink section="team-page" /></h1>
         {access.manage && <p className="mt-2 text-sm text-muted">You manage this team: post notices, edit {tournament ? 'fixtures' : 'training and fixtures'}{showForum ? ' and moderate Team Chat' : ''}. Details like venues and contacts are edited in the admin (Teams).</p>}
         <nav aria-label="Sections" className="mt-6 flex flex-wrap gap-2 text-sm">
           {[tournament && sections.info !== false && ['info', 'Tournament info'], sections.notices !== false && ['notices', tournament ? 'Message board' : 'Notice board'], sections.fixtures !== false && ['fixtures', 'Fixtures'], !tournament && sections.training !== false && ['training', 'Training'], showForum && ['team-chat', 'Team Chat'], access.manage && ['members', 'Players']]

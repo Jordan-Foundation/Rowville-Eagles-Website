@@ -1,4 +1,5 @@
 import { programSchedule } from '@/lib/camps'
+import { GuideLink } from '@/components/GuideLink'
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
@@ -154,7 +155,7 @@ export default async function MyBookingPage({ params }: { params: Promise<{ ref:
       <div>
         <Link href="/account" className="text-sm text-muted hover:text-ink">← My account</Link>
         <p className="eyebrow mt-4 !text-brand">{club.bookingType === 'trial' ? 'Trial' : 'Booking'} · {club.payee === 'academy' ? 'Foundation Academy' : 'Rowville Eagles FC'}</p>
-        <h1 className="mt-2 font-[family-name:var(--font-barlow)] text-4xl font-extrabold uppercase">{prog.title}</h1>
+        <h1 className="mt-2 font-[family-name:var(--font-barlow)] text-4xl font-extrabold uppercase">{prog.title}<GuideLink section="one-on-one" /></h1>
         <p className="mt-3 inline-block rounded-full border border-line px-3 py-1 text-xs font-semibold">{bookingLabel[club.status] ?? club.status}</p>
       </div>
       <dl className="divide-y divide-line rounded-2xl border border-line px-5 text-sm">

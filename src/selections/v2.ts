@@ -78,13 +78,13 @@ export async function setAttendance(p: Payload, inviteId: number, attended: bool
 const when = (iso: string) => formatDate(iso, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })
 
 /** "Invite to next trial": record the invite and email (and text) the family the date, time, venue and what to bring. */
-export async function inviteToTrial(p: Payload, o: { ids: number[]; session: number; by: User }) {
+export async function inviteToTrial(p: Payload, o: { ids: number[]; session: number; by?: User | null }) {
   const session = (await p.findByID({ collection: 'trial-sessions', id: o.session, depth: 0, ...q })) as TrialSession
   if (new Date(session.start).getTime() < Date.now()) throw new SelectionError('That trial has already happened — choose an upcoming one.')
   const { docs } = await p.find({ collection: 'selection-entries', where: { id: { in: o.ids } }, limit: o.ids.length, depth: 1, ...q, pagination: false })
   let sent = 0
   for (const e of docs) {
-    await ensureInvite(p, { entry: e.id, session: session.id, source: 'invited', by: o.by.id })
+    await ensureInvite(p, { entry: e.id, session: session.id, source: 'invited', by: o.by?.id })
     if (e.status === 'interested') await p.update({ collection: 'selection-entries', id: e.id, ...q, context: { skipOffer: true }, data: { status: 'trial-booked' } })
     const brand = e.kind === 'tournament' ? 'academy' : 'club'
     const sender = brand === 'academy' ? 'Foundation Academy' : 'Rowville Eagles'
@@ -103,7 +103,7 @@ export async function inviteToTrial(p: Payload, o: { ids: number[]; session: num
     const user = e.account && typeof e.account === 'object' ? e.account : null
     await sendEmail(p, { to: e.contact.email, subject: `${e.player.firstName}’s next trial — ${formatDate(session.start, { weekday: 'short', day: 'numeric', month: 'short' })}`, html, sender: brand, userId: user?.id })
     await sendSms(p, { to: e.contact.phone, kind: 'service', optedOut: user?.smsOptOut, userId: user?.id, body: `${sender}: we’d love to see ${e.player.firstName} at another trial — ${when(session.start)} at ${session.location || '208 Dandelion Drive, Rowville'}. Reply to the email if you can’t make it.` })
-    await audit(p, { round: rel(e.round), entry: e.id, action: 'invited', summary: `${e.player.firstName} ${e.player.lastName} invited to ${session.title} (${formatDate(session.start, { day: 'numeric', month: 'short' })})`, by: o.by.id })
+    await audit(p, { round: rel(e.round), entry: e.id, action: 'invited', summary: `${e.player.firstName} ${e.player.lastName} invited to ${session.title} (${formatDate(session.start, { day: 'numeric', month: 'short' })})`, by: o.by?.id })
     sent++
   }
   return { sent }
@@ -127,10 +127,10 @@ export async function markOutcome(p: Payload, o: { ids: number[]; outcome: Outco
     const now = new Date().toISOString()
     const data =
       o.outcome === 'another'
-        ? { needsAnotherTrial: true, outcomeQueued: null }
+        ? { needsAnotherTrial: true, outcomeQueued: null, anotherNotifiedAt: null }
         : o.outcome === 'clear'
-          ? { needsAnotherTrial: false, outcomeQueued: null, squad: null }
-          : { needsAnotherTrial: false, outcomeQueued: (o.outcome === 'successful' ? pickOutcome(round.kind) : 'unsuccessful') as 'selected' | 'successful' | 'unsuccessful', outcomeEmail: true, outcomeMarkedAt: now, outcomeMarkedBy: o.by.id, ...(o.outcome === 'unsuccessful' ? { squad: null } : {}) }
+          ? { needsAnotherTrial: false, outcomeQueued: null, squad: null, pendingInvite: null }
+          : { needsAnotherTrial: false, pendingInvite: null, outcomeQueued: (o.outcome === 'successful' ? pickOutcome(round.kind) : 'unsuccessful') as 'selected' | 'successful' | 'unsuccessful', outcomeEmail: true, outcomeMarkedAt: now, outcomeMarkedBy: o.by.id, ...(o.outcome === 'unsuccessful' ? { squad: null } : {}) }
     await p.update({ collection: 'selection-entries', id: e.id, ...q, context: { skipOffer: true }, data })
     await audit(p, { round: round.id, entry: e.id, action: `outcome-${o.outcome}`, summary: `${e.player.firstName} ${e.player.lastName}: ${o.outcome === 'another' ? 'needs another trial' : o.outcome === 'clear' ? 'outcome cleared (back to trialist)' : o.outcome}`, by: o.by.id })
     changed++

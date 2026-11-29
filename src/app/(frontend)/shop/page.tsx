@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { GuideLink } from '@/components/GuideLink'
 import type { Metadata } from 'next'
 import { payload, formatAUD } from '@/lib/payload'
 import { ProductImage } from '@/components/ProductImage'
@@ -37,7 +38,7 @@ export default async function ShopPage() {
         <div className="container-x flex flex-wrap items-end justify-between gap-6 py-16">
           <div>
             <p className="eyebrow">Official merchandise</p>
-            <h1 className="mt-3 font-[family-name:var(--font-barlow)] text-5xl font-extrabold uppercase sm:text-6xl">Club Shop</h1>
+            <h1 className="mt-3 font-[family-name:var(--font-barlow)] text-5xl font-extrabold uppercase sm:text-6xl">Club Shop<GuideLink section="shop" /></h1>
             <p className="mt-4 max-w-xl text-white/70">Playing kit, training wear and supporter gear. Pick up at the club or have it posted.</p>
           </div>
           <Link href="/shop/cart" className="rounded-full border border-white/30 px-5 py-2.5 text-sm font-semibold hover:bg-white/10">View cart →</Link>

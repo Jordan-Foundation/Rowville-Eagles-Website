@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { GuideLink } from '@/components/GuideLink'
 import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { payload, formatDate } from '@/lib/payload'
@@ -117,7 +118,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="eyebrow !text-brand">Player</p>
-          <h1 className="mt-2 font-[family-name:var(--font-barlow)] text-5xl font-extrabold uppercase">{shirt ? <span className="mr-3 text-accent" data-shirt>#{shirt.number}</span> : null}{kid.firstName} {kid.lastName}</h1>
+          <h1 className="mt-2 font-[family-name:var(--font-barlow)] text-5xl font-extrabold uppercase">{shirt ? <span className="mr-3 text-accent" data-shirt>#{shirt.number}</span> : null}{kid.firstName} {kid.lastName}<GuideLink section="your-family-account" /></h1>
           {!shirt && needsNumber(kid) && <Link href={`/account/players/${kid.id}/number`} className="mt-2 inline-block rounded-full bg-accent px-4 py-2 text-sm font-semibold text-accent-ink">Pick {kid.firstName}’s shirt number →</Link>}
           <p className="mt-2 text-muted">
             Age {ageOn(kid.dateOfBirth)} · born {formatDate(kid.dateOfBirth, { day: 'numeric', month: 'long', year: 'numeric' })}

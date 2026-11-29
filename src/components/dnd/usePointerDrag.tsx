@@ -19,8 +19,11 @@ export function usePointerDrag(onDrop: (id: string, target: string) => void) {
 
   const targetAt = (x: number, y: number) => (document.elementFromPoint(x, y)?.closest('[data-drop]') as HTMLElement | null)?.dataset.drop ?? null
 
+  // When a drag finished (so the click that follows it isn't treated as "open")
+  const draggedAt = useRef(0)
   const end = useCallback((commit: boolean) => {
     const d = live.current
+    if (d) draggedAt.current = Date.now()
     pending.current = null
     live.current = null
     setDrag(null)
@@ -84,7 +87,10 @@ export function usePointerDrag(onDrop: (id: string, target: string) => void) {
       </div>
     ) : null
 
-  return { drag, dragProps, Ghost }
+  /** True just after a drag — a click then must not open anything. */
+  const justDragged = () => Date.now() - draggedAt.current < 400
+
+  return { drag, dragProps, Ghost, justDragged }
 }
 
 /** The grip for touch dragging (also a visual cue on desktop). */

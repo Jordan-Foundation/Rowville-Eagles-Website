@@ -23,7 +23,11 @@ export default async function OutcomesPage({ searchParams }: { searchParams: Pro
   const { p, program, rounds, round, age } = await selectionContext(sp)
   const data = round ? await loadSelection(p, round) : null
   const rules = await getAgeRules(p)
-  const queued = (data?.entries ?? []).filter((e) => e.outcomeQueued)
+  // Players in a trial group hear on their group's decision date (Trial groups tab); this page is for everyone else
+  const { notInGroups } = await import('@/selections/trial-group-service')
+  const free = round ? new Set(await notInGroups(p, round.id)) : new Set<number>()
+  const queuedAll = (data?.entries ?? []).filter((e) => e.outcomeQueued)
+  const queued = queuedAll.filter((e) => free.has(e.id))
   const dates = await lastTrialDates(p, queued.map((e) => e.id))
   const previews = round ? queued.map((e) => ({ e, r: renderOutcome(e, round, rules, { trialDate: dates.get(e.id) }) })) : []
   const kinds = (['successful', 'selected', 'unsuccessful'] as const).filter((k) => previews.some((x) => x.r.kind === k))
@@ -33,6 +37,7 @@ export default async function OutcomesPage({ searchParams }: { searchParams: Pro
     <div className="space-y-6">
       <SelectionsNav active="outcomes" program={program} rounds={rounds} round={round} age={age} ages={data?.ages ?? []} queued={queued.length} title="Send outcome emails" intro="Nothing goes to families until you confirm below." />
       <Flash done={sp.done} error={sp.error} />
+      {queuedAll.length > queued.length && <p className="border border-line p-4 text-sm" data-grouped-note>{queuedAll.length - queued.length} outcome{queuedAll.length - queued.length === 1 ? '' : 's'} for players in trial groups go on each group’s decision date — see <Link href={href('/management/selections/groups', { program, round: round?.id })} className="underline">Trial groups</Link>.</p>}
       {!queued.length && <p className="border border-line p-6 text-muted">No outcomes waiting. Mark players on the <Link href={href('/management/selections/trialists', { program, round: round?.id })} className="underline">Trialists</Link> page first.</p>}
       {queued.length > 0 && round && (
         <>

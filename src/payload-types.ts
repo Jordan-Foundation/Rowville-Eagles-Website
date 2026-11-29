@@ -101,6 +101,11 @@ export interface Config {
     squads: Squad;
     'selection-entries': SelectionEntry;
     'trial-invites': TrialInvite;
+    'trial-groups': TrialGroup;
+    'trial-followups': TrialFollowup;
+    'trial-notes': TrialNote;
+    faqs: Faq;
+    'guide-sections': GuideSection;
     'selection-audit': SelectionAudit;
     'import-batches': ImportBatch;
     'trial-sessions': TrialSession;
@@ -211,6 +216,11 @@ export interface Config {
     squads: SquadsSelect<false> | SquadsSelect<true>;
     'selection-entries': SelectionEntriesSelect<false> | SelectionEntriesSelect<true>;
     'trial-invites': TrialInvitesSelect<false> | TrialInvitesSelect<true>;
+    'trial-groups': TrialGroupsSelect<false> | TrialGroupsSelect<true>;
+    'trial-followups': TrialFollowupsSelect<false> | TrialFollowupsSelect<true>;
+    'trial-notes': TrialNotesSelect<false> | TrialNotesSelect<true>;
+    faqs: FaqsSelect<false> | FaqsSelect<true>;
+    'guide-sections': GuideSectionsSelect<false> | GuideSectionsSelect<true>;
     'selection-audit': SelectionAuditSelect<false> | SelectionAuditSelect<true>;
     'import-batches': ImportBatchesSelect<false> | ImportBatchesSelect<true>;
     'trial-sessions': TrialSessionsSelect<false> | TrialSessionsSelect<true>;
@@ -303,6 +313,7 @@ export interface Config {
     'setup-progress': SetupProgress;
     'push-keys': PushKey;
     'portal-launch': PortalLaunch;
+    'trial-settings': TrialSetting;
   };
   globalsSelect: {
     'site-settings': SiteSettingsSelect<false> | SiteSettingsSelect<true>;
@@ -318,6 +329,7 @@ export interface Config {
     'setup-progress': SetupProgressSelect<false> | SetupProgressSelect<true>;
     'push-keys': PushKeysSelect<false> | PushKeysSelect<true>;
     'portal-launch': PortalLaunchSelect<false> | PortalLaunchSelect<true>;
+    'trial-settings': TrialSettingsSelect<false> | TrialSettingsSelect<true>;
   };
   locale: null;
   widgets: {
@@ -2013,6 +2025,8 @@ export interface SelectionEntry {
   paidAt?: string | null;
   releasedAt?: string | null;
   booking?: (number | null) | Booking;
+  pendingInvite?: (number | null) | TrialSession;
+  anotherNotifiedAt?: string | null;
   selectedAt?: string | null;
   outcomeSentAt?: string | null;
   outcomeSentBy?: (number | null) | User;
@@ -2114,6 +2128,11 @@ export interface TrialSession {
    */
   birthYears: number[];
   location?: string | null;
+  /**
+   * Set when Management presses “Attendance done” on the night’s tick list
+   */
+  attendanceDoneAt?: string | null;
+  attendanceDoneBy?: (number | null) | User;
   whatToBring?: string | null;
   /**
    * Publishing emails everyone on the interest list for these age groups.
@@ -2605,6 +2624,143 @@ export interface TrialInvite {
   attended?: boolean | null;
   attendedAt?: string | null;
   markedBy?: (number | null) | User;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Use Management → Selections → Trial groups.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "trial-groups".
+ */
+export interface TrialGroup {
+  id: number;
+  round: number | SelectionRound;
+  /**
+   * e.g. U10 Boys
+   */
+  name: string;
+  sessions?: (number | TrialSession)[] | null;
+  firstTrialAt?: string | null;
+  selectionDueAt?: string | null;
+  dueYmd?: string | null;
+  /**
+   * The day after the selection deadline
+   */
+  decisionYmd?: string | null;
+  attendanceCompleteAt?: string | null;
+  manualCompleteAt?: string | null;
+  manualCompleteBy?: (number | null) | User;
+  postTrial?: {
+    status?: ('waiting' | 'queued' | 'held' | 'sent') | null;
+    sendAt?: string | null;
+    sentAt?: string | null;
+  };
+  outcomes?: {
+    status?: ('waiting' | 'held' | 'released') | null;
+    releaseAt?: string | null;
+    releasedAt?: string | null;
+    releasedBy?: (number | null) | User;
+  };
+  selectionCompleteAt?: string | null;
+  meeting?: {
+    at?: string | null;
+    notes?: string | null;
+  };
+  /**
+   * Leave empty for all Management
+   */
+  reminderRecipients?: (number | User)[] | null;
+  remindersSent?: string[] | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "trial-followups".
+ */
+export interface TrialFollowup {
+  id: number;
+  group: number | TrialGroup;
+  entry: number | SelectionEntry;
+  playerName?: string | null;
+  kind: 'attended' | 'missed';
+  sentAt?: string | null;
+  resentAt?: string | null;
+  response?: ('yes' | 'no' | 'none') | null;
+  respondedAt?: string | null;
+  reminderAt?: string | null;
+  reason?:
+    | (
+        | 'Playing at another club'
+        | 'Trial times didn’t suit'
+        | 'Too far away'
+        | 'Cost'
+        | 'Changed our mind about football'
+        | 'Other'
+      )
+    | null;
+  reasonText?: string | null;
+  bookedSession?: (number | null) | TrialSession;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "trial-notes".
+ */
+export interface TrialNote {
+  id: number;
+  entry: number | SelectionEntry;
+  author: number | User;
+  rating?: ('1' | '2' | '3') | null;
+  note: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Shown on About Us → FAQs. Lower “Order” numbers come first within a category.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "faqs".
+ */
+export interface Faq {
+  id: number;
+  question: string;
+  /**
+   * Blank line = new paragraph. **bold**. Links: [link text](/portal-guide#getting-started). Anything in [brackets] like “[Management to fill in]” keeps the question hidden.
+   */
+  answer: string;
+  category: 'portal' | 'joining' | 'programs' | 'coaches' | 'payments' | 'referrals';
+  order?: number | null;
+  hidden?: boolean | null;
+  /**
+   * Used in the question’s share link (…/about/faqs#this-name). Made from the question.
+   */
+  slug?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * The “How to use the player portal” guide at /portal-guide. Lower Order numbers come first.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "guide-sections".
+ */
+export interface GuideSection {
+  id: number;
+  title: string;
+  /**
+   * The section’s link: /portal-guide#this-name. Portal pages link here — change with care.
+   */
+  slug: string;
+  /**
+   * Blank line = new paragraph. “### ” starts a small heading. Numbered lines (1. 2. 3.) make steps; “- ” makes a list. **bold**. [link](/path). Pictures: ![caption](/guide/name.jpg).
+   */
+  body: string;
+  order?: number | null;
+  feature?: ('none' | 'fplus' | 'referrals' | 'reflections') | null;
+  hidden?: boolean | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -4139,6 +4295,18 @@ export interface PayloadLockedDocument {
         value: number | TrialInvite;
       } | null)
     | ({
+        relationTo: 'trial-groups';
+        value: number | TrialGroup;
+      } | null)
+    | ({
+        relationTo: 'faqs';
+        value: number | Faq;
+      } | null)
+    | ({
+        relationTo: 'guide-sections';
+        value: number | GuideSection;
+      } | null)
+    | ({
         relationTo: 'trial-sessions';
         value: number | TrialSession;
       } | null)
@@ -5303,6 +5471,8 @@ export interface SelectionEntriesSelect<T extends boolean = true> {
   paidAt?: T;
   releasedAt?: T;
   booking?: T;
+  pendingInvite?: T;
+  anotherNotifiedAt?: T;
   selectedAt?: T;
   outcomeSentAt?: T;
   outcomeSentBy?: T;
@@ -5369,6 +5539,108 @@ export interface TrialInvitesSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "trial-groups_select".
+ */
+export interface TrialGroupsSelect<T extends boolean = true> {
+  round?: T;
+  name?: T;
+  sessions?: T;
+  firstTrialAt?: T;
+  selectionDueAt?: T;
+  dueYmd?: T;
+  decisionYmd?: T;
+  attendanceCompleteAt?: T;
+  manualCompleteAt?: T;
+  manualCompleteBy?: T;
+  postTrial?:
+    | T
+    | {
+        status?: T;
+        sendAt?: T;
+        sentAt?: T;
+      };
+  outcomes?:
+    | T
+    | {
+        status?: T;
+        releaseAt?: T;
+        releasedAt?: T;
+        releasedBy?: T;
+      };
+  selectionCompleteAt?: T;
+  meeting?:
+    | T
+    | {
+        at?: T;
+        notes?: T;
+      };
+  reminderRecipients?: T;
+  remindersSent?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "trial-followups_select".
+ */
+export interface TrialFollowupsSelect<T extends boolean = true> {
+  group?: T;
+  entry?: T;
+  playerName?: T;
+  kind?: T;
+  sentAt?: T;
+  resentAt?: T;
+  response?: T;
+  respondedAt?: T;
+  reminderAt?: T;
+  reason?: T;
+  reasonText?: T;
+  bookedSession?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "trial-notes_select".
+ */
+export interface TrialNotesSelect<T extends boolean = true> {
+  entry?: T;
+  author?: T;
+  rating?: T;
+  note?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "faqs_select".
+ */
+export interface FaqsSelect<T extends boolean = true> {
+  question?: T;
+  answer?: T;
+  category?: T;
+  order?: T;
+  hidden?: T;
+  slug?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "guide-sections_select".
+ */
+export interface GuideSectionsSelect<T extends boolean = true> {
+  title?: T;
+  slug?: T;
+  body?: T;
+  order?: T;
+  feature?: T;
+  hidden?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "selection-audit_select".
  */
 export interface SelectionAuditSelect<T extends boolean = true> {
@@ -5408,6 +5680,8 @@ export interface TrialSessionsSelect<T extends boolean = true> {
   capacityPerAgeGroup?: T;
   birthYears?: T;
   location?: T;
+  attendanceDoneAt?: T;
+  attendanceDoneBy?: T;
   whatToBring?: T;
   status?: T;
   updatedAt?: T;
@@ -7671,6 +7945,36 @@ export interface PortalLaunch {
   createdAt?: string | null;
 }
 /**
+ * Use Management → Selections → Trial settings.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "trial-settings".
+ */
+export interface TrialSetting {
+  id: number;
+  selectionDays?: number | null;
+  emailHour?: number | null;
+  emailDelayHours?: number | null;
+  outcomeTime?: string | null;
+  reminderTime?: string | null;
+  xAfternoonTime?: string | null;
+  remindersOff?: ('done' | 'meeting-set' | 'meeting-eve' | 'due-2' | 'due-0' | 'overdue' | 'x-day')[] | null;
+  coachesSeeContacts?: boolean | null;
+  /**
+   * Merge fields: {{parent_first_name}} {{player_names}} {{group_name}} {{decision_date}} {{club_phone}}. In the “did not attend” email, {{buttons}} is where the Yes / No buttons go. **text** is bold.
+   */
+  templates?: {
+    attendedSubject?: string | null;
+    attendedBody?: string | null;
+    missedSubject?: string | null;
+    missedBody?: string | null;
+    missedReminderSubject?: string | null;
+    missedReminderFirstLine?: string | null;
+  };
+  updatedAt?: string | null;
+  createdAt?: string | null;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "site-settings_select".
  */
@@ -8189,6 +8493,33 @@ export interface PortalLaunchSelect<T extends boolean = true> {
         startedAt?: T;
         finishedAt?: T;
         counts?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
+  globalType?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "trial-settings_select".
+ */
+export interface TrialSettingsSelect<T extends boolean = true> {
+  selectionDays?: T;
+  emailHour?: T;
+  emailDelayHours?: T;
+  outcomeTime?: T;
+  reminderTime?: T;
+  xAfternoonTime?: T;
+  remindersOff?: T;
+  coachesSeeContacts?: T;
+  templates?:
+    | T
+    | {
+        attendedSubject?: T;
+        attendedBody?: T;
+        missedSubject?: T;
+        missedBody?: T;
+        missedReminderSubject?: T;
+        missedReminderFirstLine?: T;
       };
   updatedAt?: T;
   createdAt?: T;

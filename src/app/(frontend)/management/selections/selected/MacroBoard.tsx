@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { Grip, usePointerDrag } from '@/components/dnd/usePointerDrag'
 import { moveAgeAction } from '../v2-actions'
+import { PlayerDrawer, type DrawerState } from '../_shared/PlayerDrawer'
 
 export type MacroCard = { id: number; name: string; born: number; playing: number; team: string | null }
 type Column = { year: number; label: string; hint: string }
@@ -12,6 +13,7 @@ export function MacroBoard({ cards: initial, columns }: { cards: MacroCard[]; co
   const [cards, setCards] = useState(initial)
   const [status, setStatus] = useState<{ tone: 'ok' | 'warn' | 'error'; text: string } | null>(null)
   const [search, setSearch] = useState('')
+  const [drawer, setDrawer] = useState<DrawerState>(null)
   const [, start] = useTransition()
   const move = (id: number, to: number) => {
     const card = cards.find((c) => c.id === id)
@@ -27,7 +29,8 @@ export function MacroBoard({ cards: initial, columns }: { cards: MacroCard[]; co
       } else setStatus(r.warning ? { tone: 'warn', text: `Saved. ${r.warning}` } : { tone: 'ok', text: `Saved — ${card.name} is now in the ${columns.find((c) => c.year === to)?.label ?? to}.` })
     })
   }
-  const { drag, dragProps, Ghost } = usePointerDrag((id, target) => move(Number(id), Number(target.replace('age:', ''))))
+  const { drag, dragProps, Ghost, justDragged } = usePointerDrag((id, target) => move(Number(id), Number(target.replace('age:', ''))))
+  const open = (c: MacroCard) => setDrawer({ id: c.id, order: cards.filter((x) => x.playing === c.playing).sort((a, b) => a.name.localeCompare(b.name)).map((x) => x.id) })
   const q = search.trim().toLowerCase()
   return (
     <div className="space-y-4">
@@ -50,7 +53,16 @@ export function MacroBoard({ cards: initial, columns }: { cards: MacroCard[]; co
                   const off = c.born !== c.playing
                   const hit = q && c.name.toLowerCase().includes(q)
                   return (
-                    <li key={c.id} {...dragProps(String(c.id), c.name)} data-card={c.name} data-off={off ? 'yes' : undefined} className={`flex cursor-grab items-center gap-1 border-l-4 bg-white/5 py-1 pr-1 text-xs ${off ? 'border-amber-400' : 'border-transparent'} ${hit ? 'ring-2 ring-sky-400' : ''} ${drag?.id === String(c.id) ? 'opacity-40' : ''}`} title={c.team ? `In ${c.team}` : undefined}>
+                    <li
+                      key={c.id}
+                      {...dragProps(String(c.id), c.name)}
+                      tabIndex={0}
+                      role="button"
+                      aria-label={`${c.name} — open details`}
+                      onClick={(e) => { if ((e.target as HTMLElement).closest('select, button, a, input') || justDragged()) return; open(c) }}
+                      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(c) } }}
+                      data-entry={c.id}
+                      data-card={c.name} data-off={off ? 'yes' : undefined} className={`flex cursor-grab items-center gap-1 border-l-4 bg-white/5 py-1 pr-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${off ? 'border-amber-400' : 'border-transparent'} ${hit ? 'ring-2 ring-sky-400' : ''} ${drag?.id === String(c.id) ? 'opacity-40' : ''}`} title={c.team ? `In ${c.team}` : undefined}>
                       <Grip />
                       <span className="min-w-0 flex-1 truncate"><span className="font-semibold">{c.name}</span> <span className="text-muted">{c.born}</span></span>
                       <select aria-label={`Move ${c.name} to age group`} value="" onChange={(e) => { const v = Number(e.currentTarget.value); if (v) move(c.id, v) }} className="w-6 shrink-0 appearance-none border border-line bg-surface text-center text-xs" title="Move to…">
@@ -66,6 +78,23 @@ export function MacroBoard({ cards: initial, columns }: { cards: MacroCard[]; co
         })}
       </div>
       <Ghost />
+      <PlayerDrawer
+        state={drawer}
+        onClose={() => setDrawer(null)}
+        onNavigate={(id) => setDrawer((d) => (d ? { ...d, id } : d))}
+        onOutcome={(id, o) => { if (o !== 'successful') setCards((cs) => cs.filter((c) => c.id !== id)) }}
+        actions={(card) => {
+          const c = cards.find((x) => x.id === card.id)
+          if (!c) return null
+          return (
+            <label className="flex items-center gap-2 text-xs">Move to age group
+              <select aria-label={`Move ${c.name} to age group`} value={c.playing} onChange={(e) => move(c.id, Number(e.currentTarget.value))} className="border border-line bg-surface px-1 py-1">
+                {columns.map((x) => <option key={x.year} value={x.year}>{x.label}</option>)}
+              </select>
+            </label>
+          )
+        }}
+      />
     </div>
   )
 }

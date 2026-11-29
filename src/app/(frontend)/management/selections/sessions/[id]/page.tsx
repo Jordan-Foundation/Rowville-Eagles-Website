@@ -21,6 +21,7 @@ export default async function AttendancePage({ params, searchParams }: { params:
   const p = await payload()
   const session = await p.findByID({ collection: 'trial-sessions', id: Number(id), depth: 0, overrideAccess: true, disableErrors: true })
   if (!session) notFound()
+  const { docs: groups } = await p.find({ collection: 'trial-groups', where: { sessions: { contains: session.id } }, limit: 5, depth: 0, overrideAccess: true, pagination: false })
   const { docs } = await p.find({ collection: 'trial-invites', where: { session: { equals: session.id } }, limit: 2000, depth: 1, overrideAccess: true, pagination: false })
   const rows = docs
     .filter((i) => i.entry && typeof i.entry === 'object')
@@ -35,9 +36,10 @@ export default async function AttendancePage({ params, searchParams }: { params:
       <div>
         <h1 className="font-display text-3xl font-semibold uppercase tracking-tight">{session.title}</h1>
         <p className="mt-1 text-muted">{formatDate(session.start, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })} · {session.location || '208 Dandelion Drive, Rowville'}</p>
+        {groups.map((g) => <Link key={g.id} href={href(`/management/selections/groups/${g.id}`, { program: sp.program, round: sp.round })} className="mt-1 block text-sm underline" data-session-group>Trial group: {g.name}</Link>)}
         <a href={`/selections/sheet/${session.id}?back=${encodeURIComponent(href(`/management/selections/sessions/${session.id}`, { program: sp.program, round: sp.round }))}`} data-print-sheet className="mt-3 inline-block min-h-10 border border-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.12em]">Print selection sheet</a>
       </div>
-      <AttendanceList rows={rows} />
+      <AttendanceList rows={rows} sessionId={session.id} doneAt={session.attendanceDoneAt ?? null} />
     </div>
   )
 }
