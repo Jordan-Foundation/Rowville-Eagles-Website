@@ -1,6 +1,6 @@
 import type { CollectionConfig, GlobalConfig } from 'payload'
 import { isStaff } from '../../access'
-import { DEFAULT_POST_TRIAL, NOT_INTERESTED_REASONS } from '../trial-groups'
+import { DEFAULT_BOOKLET_NOTE, DEFAULT_POST_TRIAL, NOT_INTERESTED_REASONS } from '../trial-groups'
 
 const dt = { date: { pickerAppearance: 'dayAndTime' as const } }
 
@@ -149,6 +149,10 @@ export const TrialSettings: GlobalConfig = {
       },
     ] },
     { name: 'coachesSeeContacts', label: 'Coaches can see parent contact details in selection', type: 'checkbox', defaultValue: false },
+    { type: 'row', fields: [
+      { name: 'booklet', label: 'Program booklet (attached to Successful outcome emails)', type: 'upload', relationTo: 'documents' },
+      { name: 'bookletNote', label: 'Booklet sentence in the Successful email', type: 'textarea', defaultValue: DEFAULT_BOOKLET_NOTE, admin: { rows: 3 } },
+    ] },
     {
       name: 'templates',
       label: 'After-trial emails',

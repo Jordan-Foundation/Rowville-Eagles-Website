@@ -178,7 +178,7 @@ export async function sendOffer(
   reg: SelectionEntry,
   req?: PayloadRequest,
   /** From the selection dashboard: the reviewed template message (heading + paragraphs) instead of the default text */
-  custom?: { subject: string; heading: string; bodyHtml: string; cta?: { label: string; href: string } },
+  custom?: { subject: string; heading: string; bodyHtml: string; cta?: { label: string; href: string }; attachments?: { filename: string; content: Buffer }[] },
 ) {
   const programId = typeof reg.registrationProgram === 'object' ? reg.registrationProgram?.id : reg.registrationProgram
   const teamId = typeof reg.offeredTeam === 'object' ? reg.offeredTeam?.id : reg.offeredTeam
@@ -222,7 +222,7 @@ export async function sendOffer(
         'After paying the club fee you’ll complete the Football Victoria section in PlayFootball. This link is personal — please don’t forward it.',
     },
   ])
-  await sendEmail(payload, { to: reg.contact.email, subject: custom?.subject ?? `Your place in ${team?.name ?? 'Rowville Eagles'} — Rowville Eagles ${reg.season}`, html, sender: 'club', replyTo: await replyTo(payload, req), userId: user.id, req })
+  await sendEmail(payload, { to: reg.contact.email, subject: custom?.subject ?? `Your place in ${team?.name ?? 'Rowville Eagles'} — Rowville Eagles ${reg.season}`, html, sender: 'club', replyTo: await replyTo(payload, req), userId: user.id, req, ...(custom?.attachments?.length ? { attachments: custom.attachments } : {}) })
   return { user, link }
 }
 

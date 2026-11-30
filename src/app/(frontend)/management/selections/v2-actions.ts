@@ -204,11 +204,37 @@ export async function sendOutcomesAction(fd: FormData) {
   const { sendQueued } = await import('@/selections/service')
   const { notInGroups } = await import('@/selections/trial-group-service')
   const res = await sendQueued(p, Number(fd.get('round')), me!, await getAgeRules(p), await notInGroups(p, Number(fd.get('round'))))
+  sentMessage(back, res)
+}
+
+type SendResult = { ok: false; error: string } | { ok: true; selected: number; successful: number; unsuccessful: number; emailed: number; failed: string[] }
+function sentMessage(back: string, res: SendResult): never {
   if (!res.ok) go(back, 'error', res.error)
-  const r = res as Extract<typeof res, { ok: true }>
+  const r = res as Extract<SendResult, { ok: true }>
   const parts = [r.selected && `${r.selected} selected`, r.successful && `${r.successful} successful`, r.unsuccessful && `${r.unsuccessful} unsuccessful`].filter(Boolean).join(', ')
   refresh()
-  go(back, r.failed.length ? 'error' : 'done', `Sent: ${parts || 'nothing'} · ${r.emailed} emails.${r.failed.length ? ` Couldn’t send to: ${r.failed.join(', ')} — they’re still waiting here.` : ''}`)
+  return go(back, r.failed.length ? 'error' : 'done', `Sent: ${parts || 'nothing'} · ${r.emailed} email${r.emailed === 1 ? '' : 's'}.${r.failed.length ? ` Couldn’t send to: ${r.failed.join(', ')} — they’re still waiting here.` : ''}`)
+}
+
+/** Send outcome emails: one player ("id:<entry>") or one age group ("age:<birth year>") — the button asks to confirm first. */
+export async function sendSomeOutcomesAction(fd: FormData) {
+  const back = safeBack(fd.get('back'))
+  const me = await managementOrNull()
+  if (!me) go(back, 'error', 'Management only.')
+  const p = await payload()
+  const roundId = Number(fd.get('round'))
+  const [kind, raw] = String(fd.get('send') ?? '').split(':')
+  const val = Number(raw)
+  const { loadRound, sendQueued } = await import('@/selections/service')
+  const { notInGroups } = await import('@/selections/trial-group-service')
+  const { playingYear } = await import('@/selections/board')
+  const data = await loadRound(p, roundId)
+  if (!data || !val || !['id', 'age'].includes(kind)) go(back, 'error', 'Please try again.')
+  // Players in a trial group hear on their group's decision date, not from here
+  const free = new Set(await notInGroups(p, roundId))
+  const ids = data!.entries.filter((e) => e.outcomeQueued && free.has(e.id) && (kind === 'id' ? e.id === val : playingYear(e) === val)).map((e) => e.id)
+  if (!ids.length) go(back, 'error', 'Nothing waiting to send there — it may have been sent already.')
+  sentMessage(back, await sendQueued(p, roundId, me!, await getAgeRules(p), ids))
 }
 
 /** Save the round's outcome email templates. */

@@ -27,6 +27,8 @@ export default async function TrialSettingsPage({ searchParams }: { searchParams
   const { p, program, rounds, round, age } = await selectionContext(sp)
   const data = round ? await loadSelection(p, round) : null
   const s = await trialSettings(p)
+  const { docs: pdfs } = await p.find({ collection: 'documents', sort: '-createdAt', limit: 100, depth: 0, overrideAccess: true, pagination: false })
+  const current = pdfs.find((d) => d.id === s.booklet)
   const back = href('/management/selections/settings', { program, round: round?.id })
   const t = s.templates
   return (
@@ -55,6 +57,18 @@ export default async function TrialSettingsPage({ searchParams }: { searchParams
             {REMINDERS.map((r) => <label key={r.key} className="flex items-center gap-2"><input type="checkbox" name={`on-${r.key}`} defaultChecked={!s.remindersOff.includes(r.key)} /> {r.label}</label>)}
           </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="coachesSeeContacts" defaultChecked={s.coachesSeeContacts} /> Coaches with access to selection can see parent contact details</label>
+        </section>
+        <section className="space-y-3 border border-line p-5" aria-label="Program booklet" data-booklet-settings>
+          <h2 className="font-display text-xl font-semibold uppercase">Program booklet</h2>
+          <p className="text-sm text-muted">Attached to every <strong>Successful</strong> outcome email, with the sentence below and a link to open it. Upload the PDF in <a href="/admin/collections/documents/create" target="_blank" rel="noreferrer" className="underline">Admin → Documents (PDF)</a>, then choose it here.</p>
+          <label className="grid max-w-xl gap-1 text-sm">Booklet
+            <select name="booklet" defaultValue={s.booklet ?? ''} className={input}>
+              <option value="">No booklet</option>
+              {pdfs.map((d) => <option key={d.id} value={d.id}>{d.title}{d.filesize ? ` (${(d.filesize / 1024 / 1024).toFixed(1)} MB)` : ''}</option>)}
+            </select>
+          </label>
+          {current?.url && <p className="text-xs"><a href={current.url} target="_blank" rel="noreferrer" className="underline" data-booklet-current>Open {current.title}</a>{(current.filesize ?? 0) > 15 * 1024 * 1024 ? <span className="text-amber-300"> — over 15 MB, so it’s linked rather than attached. A smaller PDF can be attached.</span> : null}</p>}
+          <label className="grid gap-1 text-sm">Sentence in the Successful email<textarea name="bookletNote" rows={3} defaultValue={s.bookletNote} className={`${input} py-2`} /></label>
         </section>
         <section className="space-y-3 border border-line p-5">
           <h2 className="font-display text-xl font-semibold uppercase">After-trial emails</h2>
