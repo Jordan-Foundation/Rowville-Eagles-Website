@@ -10,6 +10,7 @@ import sharp from 'sharp'
 
 import { Users } from './collections/Users'
 import { Media } from './collections/Media'
+import { Documents } from './collections/Documents'
 import { Participants } from './collections/Participants'
 import { Teams } from './collections/Teams'
 import { Programs } from './collections/Programs'
@@ -145,7 +146,7 @@ export default buildConfig({
       },
     },
   },
-  collections: [AcademyBookings, AcademyShareLinks, AcademySessions, AcademyGroups, AcademyGroupInvites, TrainingAttendance, AcademyTerms, YearSetups, Announcements, AcademyTermSlots, AcademyRegistrations, PdrAreas, PdrLevels, PdrStages, PdrVideos, PdrBadges, PdrProgress, PdrChallenges, PdrSubmissions, PdrAudit, PdrAwards, FplusWaitlist, FplusEvents, FplusTrialCards, FormThrottle, AcademyCoaches, AcademyAvailability, AcademyReminderLog, AcademyCredits, Posts, SelectionRounds, Squads, SelectionEntries, TrialInvites, TrialGroups, TrialFollowups, TrialNotes, Faqs, GuideSections, PaymentPlans, ScholarshipApplications, ScholarshipCredits, SelectionAudit, ImportBatches, TrialSessions, Programs, Bookings, CampPlacements, CampCoaches, CoachBlocks, Products, Orders, Invoices, Refunds, ReferralInvites, Referrals, ReferralMilestones, ReferralRewards, ReflectionPillars, MatchReflections, WelfareFlags, ReflectionReports, ReflectionReminders, Teams, TeamMembers, TeamPosts, ForumThreads, ForumReplies, Sponsors, Events, Enquiries, RfaTournaments, TournamentSquads, TournamentInvites, Participants, Users, ConsentRecords, MessageLog, CurriculumStandards, ReportCycles, PlayerReports, ReportReminderLog, Promotions, PromotionUses, SeenMarkers, Conversations, Messages, InviteTokens, WwccFiles, PushSubscriptions, SessionSummaries, NumberRanges, PlayerNumbers, NumberAudit, KitItems, FitoutSessions, FitoutEntries, ActivityLog, StaffFeed, CoachPayRates, CoachPayProfiles, CoachHourAdjustments, PayWeeks, FinanceReports, ExpenseCategories, ReceiptFiles, Expenses, BankTransactions, ProjectionScenarios, FinanceAuditLog, Media].map((c) => withStaffFeed(withActivity(withMoneyCells(c)))).map(noLock),
+  collections: [AcademyBookings, AcademyShareLinks, AcademySessions, AcademyGroups, AcademyGroupInvites, TrainingAttendance, AcademyTerms, YearSetups, Announcements, AcademyTermSlots, AcademyRegistrations, PdrAreas, PdrLevels, PdrStages, PdrVideos, PdrBadges, PdrProgress, PdrChallenges, PdrSubmissions, PdrAudit, PdrAwards, FplusWaitlist, FplusEvents, FplusTrialCards, FormThrottle, AcademyCoaches, AcademyAvailability, AcademyReminderLog, AcademyCredits, Posts, SelectionRounds, Squads, SelectionEntries, TrialInvites, TrialGroups, TrialFollowups, TrialNotes, Faqs, GuideSections, PaymentPlans, ScholarshipApplications, ScholarshipCredits, SelectionAudit, ImportBatches, TrialSessions, Programs, Bookings, CampPlacements, CampCoaches, CoachBlocks, Products, Orders, Invoices, Refunds, ReferralInvites, Referrals, ReferralMilestones, ReferralRewards, ReflectionPillars, MatchReflections, WelfareFlags, ReflectionReports, ReflectionReminders, Teams, TeamMembers, TeamPosts, ForumThreads, ForumReplies, Sponsors, Events, Enquiries, RfaTournaments, TournamentSquads, TournamentInvites, Participants, Users, ConsentRecords, MessageLog, CurriculumStandards, ReportCycles, PlayerReports, ReportReminderLog, Promotions, PromotionUses, SeenMarkers, Conversations, Messages, InviteTokens, WwccFiles, PushSubscriptions, SessionSummaries, NumberRanges, PlayerNumbers, NumberAudit, KitItems, FitoutSessions, FitoutEntries, ActivityLog, StaffFeed, CoachPayRates, CoachPayProfiles, CoachHourAdjustments, PayWeeks, FinanceReports, ExpenseCategories, ReceiptFiles, Expenses, BankTransactions, ProjectionScenarios, FinanceAuditLog, Media, Documents].map((c) => withStaffFeed(withActivity(withMoneyCells(c)))).map(noLock),
   globals: [SiteSettings, About, SeniorTeamsPage, Policies, DifferencePage, AcademySettings, PdrSettings, ReferralSettings, ReflectionSettings, FinanceSettings, SetupProgress, PushKeys, PortalLaunch, TrialSettings, ScholarshipSettings].map((g) => withGlobalActivity(g)),
   editor: lexicalEditor(),
   ...(process.env.RESEND_API_KEY
@@ -175,7 +176,7 @@ export default buildConfig({
     // Uploaded images go to Vercel Blob when configured (Vercel's filesystem is not persistent).
     vercelBlobStorage({
       enabled: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
-      collections: { media: true, 'receipt-files': true, 'wwcc-files': true },
+      collections: { media: true, 'receipt-files': true, 'wwcc-files': true, documents: true },
       token: process.env.BLOB_READ_WRITE_TOKEN || '',
       // Upload straight from the browser to Blob — avoids Vercel's 4.5 MB request limit for large photos.
       // BLOB_CLIENT_UPLOADS=false sends uploads through the server instead (photos then need to be under 4.5 MB).

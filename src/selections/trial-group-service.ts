@@ -13,6 +13,7 @@ import {
   attendanceComplete,
   bodyHtml,
   classify,
+  DEFAULT_BOOKLET_NOTE,
   DEFAULT_POST_TRIAL,
   familyBatches,
   interestStep,
@@ -52,6 +53,8 @@ export async function trialSettings(p: Payload) {
     xAfternoonTime: s?.xAfternoonTime || '15:00',
     remindersOff: (s?.remindersOff ?? []) as string[],
     coachesSeeContacts: Boolean(s?.coachesSeeContacts),
+    booklet: (s?.booklet && typeof s.booklet === 'object' ? s.booklet.id : (s?.booklet as number | null | undefined)) ?? null,
+    bookletNote: s?.bookletNote?.trim() || DEFAULT_BOOKLET_NOTE,
     templates: Object.fromEntries((Object.keys(DEFAULT_POST_TRIAL) as (keyof typeof DEFAULT_POST_TRIAL)[]).map((k) => [k, pick(k)])) as typeof DEFAULT_POST_TRIAL,
   }
 }

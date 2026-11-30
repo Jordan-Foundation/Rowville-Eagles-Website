@@ -178,6 +178,7 @@ export interface Config {
     'projection-scenarios': ProjectionScenario;
     'finance-audit-log': FinanceAuditLog;
     media: Media;
+    documents: Document;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -296,6 +297,7 @@ export interface Config {
     'projection-scenarios': ProjectionScenariosSelect<false> | ProjectionScenariosSelect<true>;
     'finance-audit-log': FinanceAuditLogSelect<false> | FinanceAuditLogSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
+    documents: DocumentsSelect<false> | DocumentsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -4262,6 +4264,31 @@ export interface FinanceAuditLog {
   createdAt: string;
 }
 /**
+ * PDFs for families, such as the program booklet. Choose which one goes with Successful outcome emails in Management → Selections → Trial settings.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "documents".
+ */
+export interface Document {
+  id: number;
+  /**
+   * e.g. "Rowville Eagles 2027 program booklet"
+   */
+  title: string;
+  _objectKey?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
@@ -4628,6 +4655,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'media';
         value: number | Media;
+      } | null)
+    | ({
+        relationTo: 'documents';
+        value: number | Document;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -7419,6 +7450,25 @@ export interface MediaSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "documents_select".
+ */
+export interface DocumentsSelect<T extends boolean = true> {
+  title?: T;
+  _objectKey?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  url?: T;
+  thumbnailURL?: T;
+  filename?: T;
+  mimeType?: T;
+  filesize?: T;
+  width?: T;
+  height?: T;
+  focalX?: T;
+  focalY?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv_select".
  */
 export interface PayloadKvSelect<T extends boolean = true> {
@@ -8164,6 +8214,8 @@ export interface TrialSetting {
   xAfternoonTime?: string | null;
   remindersOff?: ('done' | 'meeting-set' | 'meeting-eve' | 'due-2' | 'due-0' | 'overdue' | 'x-day')[] | null;
   coachesSeeContacts?: boolean | null;
+  booklet?: (number | null) | Document;
+  bookletNote?: string | null;
   /**
    * Merge fields: {{parent_first_name}} {{player_names}} {{group_name}} {{decision_date}} {{club_phone}}. In the “did not attend” email, {{buttons}} is where the Yes / No buttons go. **text** is bold.
    */
@@ -8741,6 +8793,8 @@ export interface TrialSettingsSelect<T extends boolean = true> {
   xAfternoonTime?: T;
   remindersOff?: T;
   coachesSeeContacts?: T;
+  booklet?: T;
+  bookletNote?: T;
   templates?:
     | T
     | {

@@ -126,6 +126,7 @@ export async function settingsAction(fd: FormData) {
       xAfternoonTime: t('xAfternoonTime') ?? '15:00',
       remindersOff: ['done', 'meeting-set', 'meeting-eve', 'due-2', 'due-0', 'overdue', 'x-day'].filter((k) => fd.get(`on-${k}`) !== 'on') as never,
       coachesSeeContacts: fd.get('coachesSeeContacts') === 'on',
+      ...(fd.has('booklet') ? { booklet: Number(fd.get('booklet')) || null, bookletNote: s('bookletNote', 600) } : {}),
       templates: {
         attendedSubject: s('attendedSubject', 200),
         attendedBody: s('attendedBody', 4000),

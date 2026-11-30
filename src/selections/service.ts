@@ -137,6 +137,9 @@ export async function sendQueued(payload: Payload, roundId: number, actor: User 
   const trialDates = await lastTrialDates(payload, queued.map((e) => e.id))
   const brand = round.kind === 'tournament' && round.program && typeof round.program === 'object' && (round.program as Program).brand === 'academy' ? 'academy' : 'club'
   const result = { selected: 0, successful: 0, unsuccessful: 0, emailed: 0, failed: [] as string[] }
+  // The program booklet (Trial settings) goes with every Successful email — fetched once per send
+  const booklet = round.kind === 'rowville' && queued.some((e) => e.outcomeQueued === 'successful') ? await (await import('./booklet')).loadBooklet(payload) : null
+  const bookletPara = booklet ? (await import('./booklet')).bookletHtml(booklet) : ''
   for (const queuedEntry of queued) {
     const now = new Date().toISOString()
     const due = dueDate(new Date(), round.paymentDeadlineDays)
@@ -156,7 +159,7 @@ export async function sendQueued(payload: Payload, roundId: number, actor: User 
           data: { status: 'offered', offeredTeam: squad?.finalisedAt ? rel(squad.team) : null, registrationProgram: rel(round.program), outcomeQueued: null, outcomeSentAt: now, outcomeSentBy: actor?.id ?? null, selectedAt: now, paymentDueAt: due, remindersSent: [] },
         })
         const fresh = await payload.findByID({ collection: 'selection-entries', id: e.id, depth: 0, overrideAccess: true })
-        await sendOffer(payload, fresh, undefined, { subject: r.subject, heading: r.heading, bodyHtml: r.bodyHtml, cta: { label: 'Complete registration', href: payUrl(e) } })
+        await sendOffer(payload, fresh, undefined, { subject: r.subject, heading: r.heading, bodyHtml: r.bodyHtml + bookletPara, cta: { label: 'Complete registration', href: payUrl(e) }, ...(booklet?.attachment ? { attachments: [booklet.attachment] } : {}) })
         result.successful++
         result.emailed++
       } else {

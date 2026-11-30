@@ -178,6 +178,9 @@ export function interestStep(o: { sentAt: string; reminderAt?: string | null; re
 /** Fill {{merge_fields}}; unknown ones are left visible. */
 export const merge = (t: string, vars: Record<string, string>) => t.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => (k in vars ? vars[k] : m))
 
+/** The sentence added to Successful outcome emails when a program booklet is attached (editable in Trial settings). */
+export const DEFAULT_BOOKLET_NOTE = 'We’ve attached our program booklet — it explains how the season, training and our player pathway work. Have a read before you complete registration.'
+
 export const DEFAULT_POST_TRIAL = {
   attendedSubject: 'Thanks for coming to Rowville Eagles trials',
   attendedBody:
