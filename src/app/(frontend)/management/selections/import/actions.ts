@@ -6,7 +6,7 @@ import { currentUser } from '@/lib/auth'
 import { hasRole } from '@/access'
 import { getAgeRules } from '@/lib/age-rules'
 import { readSheet } from '@/selections/read-sheet'
-import { importEois, markExisting, parseEoiSheet, type ImportRow } from '@/selections/import'
+import { importEois, markExisting, markKnownPlayers, parseEoiSheet, type ImportRow } from '@/selections/import'
 
 export type ImportState = { error?: string; rows?: ImportRow[]; wording?: string; fileName?: string; done?: { created: number; updated: number; skipped: number; trialled: boolean } }
 
@@ -31,7 +31,9 @@ export async function previewImport(_prev: ImportState, fd: FormData): Promise<I
   const parsed = parseEoiSheet(rows)
   if (parsed.columns.email === undefined || parsed.columns.player === undefined || parsed.columns.dob === undefined) return { error: 'Couldn’t find the email, player name and date of birth columns in the first row.' }
   const p = await payload()
-  await markExisting(p, parsed.rows, (await getAgeRules(p)).season)
+  const { season } = await getAgeRules(p)
+  await markExisting(p, parsed.rows, season)
+  await markKnownPlayers(p, parsed.rows, season)
   return { rows: parsed.rows, wording: parsed.marketingWording, fileName: f.name }
 }
 

@@ -6,7 +6,7 @@ import { previewImport, runImport, type ImportState } from './actions'
 import type { ImportRow } from '@/selections/import'
 
 const btn = 'min-h-11 bg-white px-5 text-xs font-semibold uppercase tracking-[0.12em] text-black disabled:opacity-60'
-const status = (r: ImportRow) => (r.problem ? { text: r.problem, tone: 'text-red-300' } : r.duplicate ? { text: r.existingId ? `${r.duplicate} — marked as trialled if you choose “Yes”` : r.duplicate, tone: 'text-muted' } : { text: 'Will import', tone: 'text-emerald-300' })
+const status = (r: ImportRow) => (r.problem ? { text: r.problem, tone: 'text-red-300' } : r.duplicate ? { text: r.existingId ? `${r.duplicate} — marked as trialled if you choose “Yes”` : r.duplicate, tone: 'text-muted' } : r.warnings?.length ? { text: 'Will import — check:', tone: 'text-amber-300' } : { text: 'Will import', tone: 'text-emerald-300' })
 
 export function ImportForm() {
   const [preview, doPreview, previewing] = useActionState<ImportState, FormData>(previewImport, {})
@@ -42,7 +42,7 @@ export function ImportForm() {
             <label className="flex items-start gap-2"><input type="radio" name="trialled" value="no" defaultChecked className="mt-1" /> <span>No — they’re waiting for trial dates (they’ll appear on Send trial dates)</span></label>
             <label className="flex items-start gap-2"><input type="radio" name="trialled" value="yes" className="mt-1" /> <span>Yes — they’ve trialled. Add them to this season’s Eagles selections as <strong>Attended trial</strong> (no trial-date messages). Anyone already here waiting for a trial is updated too.</span></label>
           </fieldset>
-          <p className="text-sm" data-import-summary>{preview.fileName}: {rows.length} rows · <strong>{ok.length} to import</strong> · {rows.filter((r) => r.duplicate).length} duplicates · {rows.filter((r) => r.problem).length} with problems · {ok.filter((r) => r.marketing).length} agreed to news &amp; offers</p>
+          <p className="text-sm" data-import-summary>{preview.fileName}: {rows.length} rows · <strong>{ok.length} to import</strong> · {rows.filter((r) => r.duplicate).length} duplicates · {rows.filter((r) => r.problem).length} with problems · <span data-warning-count>{ok.filter((r) => r.warnings?.length).length} to check</span> · {ok.filter((r) => r.marketing).length} agreed to news &amp; offers</p>
           <div className="overflow-x-auto border border-line">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="text-xs text-muted"><tr>{['Line', 'Player', 'Born', 'Parent', 'Email / mobile', 'News & offers', ''].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
@@ -50,14 +50,14 @@ export function ImportForm() {
                 {rows.map((r) => {
                   const s = status(r)
                   return (
-                    <tr key={r.line} data-row={r.line}>
+                    <tr key={r.line} data-row={r.line} className="align-top">
                       <td className="px-3 py-2 text-muted">{r.line}</td>
                       <td className="px-3 py-2">{r.playerFirst} {r.playerLast}{r.notes ? <span className="block text-xs text-muted">{r.notes.replace(/ · Brought across.*$/, '')}</span> : null}</td>
                       <td className="px-3 py-2">{r.dob}</td>
                       <td className="px-3 py-2">{r.parentFirst} {r.parentLast}</td>
                       <td className="px-3 py-2">{r.email}<span className="block text-xs text-muted">{r.phone}</span></td>
                       <td className="px-3 py-2">{r.marketing ? 'Yes' : 'No'}</td>
-                      <td className={`px-3 py-2 text-xs font-semibold ${s.tone}`}>{s.text}</td>
+                      <td className={`px-3 py-2 text-xs font-semibold ${s.tone}`} data-status-cell>{s.text}{!r.problem && !r.duplicate && r.warnings?.map((w) => <span key={w} className="block font-normal" data-warning>{w}</span>)}</td>
                     </tr>
                   )
                 })}

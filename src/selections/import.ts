@@ -26,6 +26,8 @@ export type ImportRow = {
   /** The EOI already on the site for this player (same email + first name) */
   existingId?: number
   existingStatus?: string
+  /** Imports anyway, but worth checking (already on an Eagles team, or the same child under another email) */
+  warnings?: string[]
 }
 
 const FIELDS = {
@@ -131,6 +133,26 @@ export async function markExisting(p: Payload, rows: ImportRow[], season: number
   for (const r of rows) {
     const hit = docs.find((d) => d.contact?.email?.toLowerCase() === r.email && d.player?.firstName?.toLowerCase() === r.playerFirst.toLowerCase())
     if (hit && !r.problem && !r.duplicate) Object.assign(r, { duplicate: `Already on the site (${hit.reference})`, existingId: hit.id, existingStatus: hit.status })
+  }
+  return rows
+}
+
+/**
+ * Warn (never skip) when a row's child is already known: on an Eagles team, a player under another family's
+ * email, or an EOI this season under another email. Matched by first name + date of birth (+ last name when both have one).
+ */
+export async function markKnownPlayers(p: Payload, rows: ImportRow[], season: number) {
+  const { findKnown, portalPlayers, seasonEois } = await import('../imports/known-players')
+  const [players, eois] = await Promise.all([portalPlayers(p), seasonEois(p, season)])
+  for (const r of rows) {
+    if (r.problem || r.duplicate) continue
+    const child = { first: r.playerFirst, last: r.playerLast, dob: r.dob }
+    const warnings: string[] = []
+    const hits = findKnown(players, child)
+    for (const k of hits.filter((k) => k.team)) warnings.push(`Already plays for ${k.team} (${k.email || 'no email'}) — check they need to trial`)
+    for (const k of hits.filter((k) => !k.team && k.email.toLowerCase() !== r.email)) warnings.push(`A player with the same name and date of birth is already in the portal under another email (${k.email || 'no email'}) — check it isn’t the same child`)
+    for (const e of findKnown(eois, child).filter((e) => e.email !== r.email)) warnings.push(`An EOI for the same name and date of birth is already on the site under another email (${e.reference}${e.email ? `, ${e.email}` : ''})`)
+    r.warnings = warnings.length ? warnings : undefined
   }
   return rows
 }
