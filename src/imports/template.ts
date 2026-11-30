@@ -52,12 +52,14 @@ export async function buildTemplate(o: { teams: string[]; sizes: { shirt?: strin
   help.addRow(['Column', 'How to fill it in']).font = { bold: true }
   const notes: Record<string, string> = {
     'Parent 1 email': 'Their login. One family per Parent 1 email — siblings share it.',
-    'Parent 1 mobile': 'Australian mobile, e.g. 0412 345 678 (412345678 is fine too).',
+    'Parent 1 mobile': 'Australian mobile, e.g. 0412 345 678 (412345678 is fine too). If you don’t have it, leave it blank — they’re asked for it when they set up their account.',
+    'Rowville Eagles player?': 'Yes or No. Blank = No (e.g. families who’ve only done camps or 1-on-1s).',
+    'RFA player?': 'Yes or No. Blank = No.',
     'Send messages to Parent 2?': 'Yes = Parent 2 gets their own login on the same family and gets the launch email/text.',
     'Date of birth': 'dd/mm/yyyy, e.g. 03/04/2015 = 3 April 2015.',
     'Eagles team': 'Required for Eagles players. Must match a team name in the portal exactly (see Lists).',
-    'Position': 'Goalkeeper or Outfield. Only goalkeepers can wear number 1.',
-    'Shirt number': '1–99. No two players born in the same year can share a number.',
+    'Position': 'Eagles and RFA players: Goalkeeper or Outfield. Only goalkeepers can wear number 1. Optional for everyone else.',
+    'Shirt number': 'Eagles and RFA players only: 1–99. No two players born in the same year can share a number. Everyone else leaves it blank — they pick a number if they later join an Eagles team or academy term.',
     'Registration status': 'Paid = paid outside the portal. Not paid = shows on the “Registration owing” list (no email is sent automatically).',
     'Paid for 1-on-1s, camps or academy before?': 'Yes = an existing Academy client (coach share links won’t count them as new).',
     'Medical conditions / allergies': 'Seen only by Management and the player’s coaches.',

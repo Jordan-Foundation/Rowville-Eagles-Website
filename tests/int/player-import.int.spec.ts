@@ -44,7 +44,7 @@ describe('reading the sheet', () => {
     expect(r.rows[0].parent1.email).toBe('kim.lee@example.com')
     expect(r.rows[0].parent1.mobile).toBe('+61412345678')
     expect(r.rows[0].player.dob).toBe('2015-04-03')
-    expect(parsePlayerSheet([head.filter((h) => !/Shirt number/.test(h)), []]).missing).toEqual(['Shirt number'])
+    expect(parsePlayerSheet([head.filter((h) => !/Date of birth/.test(h)), []]).missing).toEqual(['Date of birth'])
   })
   it('skips empty rows and ignores Birth year / Check', () => {
     const r = parsePlayerSheet([[...head, 'Birth year', 'Check'], [...row(base), 2015, ''], [], [...COLUMNS.map(() => ''), 2015, '']])
@@ -56,6 +56,28 @@ describe('reading the sheet', () => {
 })
 
 describe('checks', () => {
+  it('camps / 1-on-1 families (not Eagles or RFA): no position, shirt number or Yes/No needed', () => {
+    const r = parse({ parent1First: 'Kim', parent1Last: 'Lee', parent1Email: 'kim@example.com', parent1Mobile: '0412345678', playerFirst: 'Zoe', playerLast: 'Lee', dob: '01/02/2016' })[0]
+    expect(r.errors).toEqual([])
+    expect(r.eagles).toBe(false)
+    expect(r.rfa).toBe(false)
+    expect(r.number).toBeNull()
+    expect(r.info.join()).toMatch(/no shirt number needed/)
+    expect(parse({ ...base, eagles: 'No', team: '', position: '', number: '' })[0].errors).toEqual([])
+  })
+  it('Eagles or RFA players still need a position and shirt number', () => {
+    expect(parse({ ...base, number: '' })[0].errors.join()).toMatch(/Shirt number is missing/)
+    expect(parse({ ...base, position: '' })[0].errors.join()).toMatch(/Position is missing/)
+    const rfa = parse({ ...base, eagles: '', team: '', rfa: 'Yes', position: '', number: '' })[0].errors.join()
+    expect(rfa).toMatch(/Position is missing/)
+    expect(rfa).toMatch(/Shirt number is missing/)
+  })
+  it('no Parent 1 mobile is a warning, not an error', () => {
+    const r = parse({ ...base, parent1Mobile: '' })[0]
+    expect(r.errors).toEqual([])
+    expect(r.warnings.join()).toMatch(/No Parent 1 mobile/)
+    expect(r.parent1.mobile).toBeNull()
+  })
   it('number 1 on an outfield player is an error; on a goalkeeper it is fine', () => {
     expect(parse({ ...base, number: 1 })[0].errors.join()).toMatch(/goalkeepers only/)
     expect(parse({ ...base, number: 1, position: 'Goalkeeper' })[0].errors).toEqual([])

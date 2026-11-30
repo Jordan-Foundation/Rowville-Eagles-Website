@@ -18,7 +18,7 @@ export function CreateAccountForm(props: { invite: string; email: string; firstN
         <Input label="First name" name="firstName" autoComplete="given-name" required defaultValue={props.firstName ?? ''} />
         <Input label="Last name" name="lastName" autoComplete="family-name" required defaultValue={props.lastName ?? ''} />
       </div>
-      <Input label="Mobile" name="mobile" type="tel" autoComplete="tel" placeholder="0412 345 678" defaultValue={props.mobile ?? ''} hint="For session reminders and messages from your coach." />
+      <Input label="Mobile" name="mobile" type="tel" autoComplete="tel" placeholder="0412 345 678" defaultValue={props.mobile ?? ''} required={!props.mobile} hint="For session reminders and messages from your coach." />
       <PasswordInput label="Password" name="password" autoComplete="new-password" minLength={8} required />
       <PasswordInput label="Confirm password" name="confirm" autoComplete="new-password" minLength={8} required />
 

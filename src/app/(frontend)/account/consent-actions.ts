@@ -30,6 +30,12 @@ export async function createAccountFromInvite(_prev: ConsentFormState, fd: FormD
     return { error: check.reason === 'expired' ? 'This link has expired — use “Forgot password” on the login page to get a new one.' : 'This link is no longer valid. If you already created your account, log in instead.' }
   }
 
+  // Imported families may have no mobile on file — ask for it here
+  if (!mobile) {
+    const current = await p.findByID({ collection: 'users', id: check.userId, depth: 0, overrideAccess: true })
+    if (!current.phone) return { error: 'Please add your mobile number — we use it for session reminders and messages from your coach.' }
+  }
+
   const user = await p.update({
     collection: 'users',
     id: check.userId,
