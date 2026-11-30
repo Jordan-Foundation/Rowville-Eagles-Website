@@ -170,8 +170,8 @@ export async function runImport(p: Payload, o: { sheet: unknown[][]; fileName: s
         account = found.user as User
         const before = { firstName: account.firstName, lastName: account.lastName, phone: account.phone, imported: account.imported }
         const data = {
-          firstName: account.firstName || first.parent1.first,
-          lastName: account.lastName || first.parent1.last,
+          firstName: account.firstName || first.parent1.first || undefined,
+          lastName: account.lastName || first.parent1.last || undefined,
           phone: account.phone || first.parent1.mobile || undefined,
           imported: { ...(account.imported ?? {}), batch: account.imported?.batch ?? batch.id, relationship: setIf(first.parent1.relationship, account.imported?.relationship), suburb: setIf(first.suburb, account.imported?.suburb), postcode: setIf(first.postcode, account.imported?.postcode), priorClient: Boolean(account.imported?.priorClient) || priorClient, getsMessages: true },
         }
@@ -188,7 +188,7 @@ export async function runImport(p: Payload, o: { sheet: unknown[][]; fileName: s
           collection: 'users',
           ...q,
           context: { skipWelcome: true },
-          data: { email, password: randomBytes(24).toString('base64url'), firstName: first.parent1.first, lastName: first.parent1.last, phone: first.parent1.mobile ?? undefined, roles: ['parent'], activated: false, imported: { batch: batch.id, relationship: first.parent1.relationship || undefined, suburb: first.suburb || undefined, postcode: first.postcode || undefined, priorClient, getsMessages: true } },
+          data: { email, password: randomBytes(24).toString('base64url'), firstName: first.parent1.first || undefined, lastName: first.parent1.last || undefined, phone: first.parent1.mobile ?? undefined, roles: ['parent'], activated: false, imported: { batch: batch.id, relationship: first.parent1.relationship || undefined, suburb: first.suburb || undefined, postcode: first.postcode || undefined, priorClient, getsMessages: true } },
         })
         log.users.push(account.id)
         counts.familiesCreated++

@@ -51,7 +51,9 @@ export async function buildTemplate(o: { teams: string[]; sizes: { shirt?: strin
   help.getColumn(2).width = 90
   help.addRow(['Column', 'How to fill it in']).font = { bold: true }
   const notes: Record<string, string> = {
-    'Parent 1 email': 'Their login. One family per Parent 1 email — siblings share it.',
+    'Parent 1 first name': 'Leave blank if you don’t have it — emails start “Hi there” and they’re asked for their name when they set up their account.',
+    'Parent 1 last name': 'As above — optional.',
+    'Parent 1 email': 'Their login. One family per Parent 1 email — siblings share it. If an account with this email already exists, the players are added to it (nothing on the account is overwritten).',
     'Parent 1 mobile': 'Australian mobile, e.g. 0412 345 678 (412345678 is fine too). If you don’t have it, leave it blank — they’re asked for it when they set up their account.',
     'Rowville Eagles player?': 'Yes or No. Blank = No (e.g. families who’ve only done camps or 1-on-1s).',
     'RFA player?': 'Yes or No. Blank = No.',
