@@ -5,6 +5,7 @@ import { getAgeRules } from '../lib/age-rules'
 import { localYmd } from '../lib/time'
 import { slotKey } from '../numbers/rules'
 import { numberAudit, rangeForYear } from '../numbers/service'
+import { findKnown, portalPlayers } from './known-players'
 import { checkRows, parsePlayerSheet, playerKey, rowStatus, type ImportContext, type ImportRow } from './players'
 
 /**
@@ -78,6 +79,7 @@ export async function previewImport(p: Payload, sheet: unknown[][]): Promise<Pre
   if (parsed.missing.length) return { missing: parsed.missing }
   const ctx = await importContext(p)
   checkRows(parsed.rows, ctx)
+  const known = await portalPlayers(p)
   const families = new Map<string, { status: 'new' | 'existing'; accountId: number | null }>()
   const out: PreviewRow[] = []
   for (const r of parsed.rows) {
@@ -87,6 +89,10 @@ export async function previewImport(p: Payload, sheet: unknown[][]): Promise<Pre
       if (f?.how === 'mobile') r.warnings.push(`Matched to an existing family by mobile (${f.user.email}) — the Parent 1 email is different`)
       fam = { status: f ? 'existing' : 'new', accountId: f?.user.id ?? null }
       families.set(r.parent1.email, fam)
+    }
+    // The same child under a different family (e.g. the other parent's email) — check before importing
+    for (const k of findKnown(known, r.player).filter((k) => k.accountId !== (fam?.accountId ?? null))) {
+      r.warnings.push(`A player with the same name and date of birth is already in the portal under another family (${k.email || 'no email'}${k.team ? `, ${k.team}` : ''}) — check it isn’t the same child`)
     }
     const existing = fam?.accountId && r.player.dob ? await findPlayer(p, fam.accountId, r) : null
     const status = rowStatus(r)
