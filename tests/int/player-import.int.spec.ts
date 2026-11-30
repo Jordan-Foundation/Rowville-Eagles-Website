@@ -72,6 +72,12 @@ describe('checks', () => {
     expect(rfa).toMatch(/Position is missing/)
     expect(rfa).toMatch(/Shirt number is missing/)
   })
+  it('no Parent 1 name is a warning, not an error (no “different name” warning either)', () => {
+    const r = checkRows(parsePlayerSheet([head, row({ ...base, parent1First: '', parent1Last: '' })]).rows, ctx({ accounts: new Map([['kim.lee@example.com', 'Kim Lee']]) }))[0]
+    expect(r.errors).toEqual([])
+    expect(r.warnings.join()).toMatch(/No Parent 1 name/)
+    expect(r.warnings.join()).not.toMatch(/different name/)
+  })
   it('no Parent 1 mobile is a warning, not an error', () => {
     const r = parse({ ...base, parent1Mobile: '' })[0]
     expect(r.errors).toEqual([])

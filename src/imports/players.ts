@@ -5,8 +5,8 @@
  */
 
 export const COLUMNS = [
-  { key: 'parent1First', header: 'Parent 1 first name', required: true },
-  { key: 'parent1Last', header: 'Parent 1 last name', required: true },
+  { key: 'parent1First', header: 'Parent 1 first name' },
+  { key: 'parent1Last', header: 'Parent 1 last name' },
   { key: 'parent1Email', header: 'Parent 1 email', required: true },
   { key: 'parent1Mobile', header: 'Parent 1 mobile' },
   { key: 'parent1Relationship', header: 'Parent 1 relationship' },
@@ -141,8 +141,7 @@ export function parsePlayerSheet(rows: unknown[][]): { rows: ImportRow[]; missin
     const warnings: string[] = []
     const info: string[] = []
     const need = (k: ColumnKey, label: string) => { if (!raw[k]) errors.push(`${label} is missing`) }
-    need('parent1First', 'Parent 1 first name')
-    need('parent1Last', 'Parent 1 last name')
+    if (!raw.parent1First || !raw.parent1Last) warnings.push('No Parent 1 name — emails start “Hi there”, and they’re asked for their name when they set up their account')
     need('parent1Email', 'Parent 1 email')
     need('playerFirst', 'Player first name')
     need('playerLast', 'Player last name')
@@ -283,7 +282,7 @@ export function checkRows(rows: ImportRow[], ctx: ImportContext) {
     }
     if (r.player.birthYear && ctx.oldestBirthYear && r.player.birthYear < ctx.oldestBirthYear) r.warnings.push('Player is older than the oldest current age group')
     const onFile = ctx.accounts.get(r.parent1.email)
-    if (onFile !== undefined && onFile && onFile.toLowerCase() !== `${r.parent1.first} ${r.parent1.last}`.trim().toLowerCase()) r.warnings.push(`Parent 1 email already has an account under a different name (${onFile})`)
+    if (onFile !== undefined && onFile && (r.parent1.first || r.parent1.last) && onFile.toLowerCase() !== `${r.parent1.first} ${r.parent1.last}`.trim().toLowerCase()) r.warnings.push(`Parent 1 email already has an account under a different name (${onFile})`)
     if ((namesByEmail.get(r.parent1.email)?.size ?? 0) > 1) r.warnings.push('This email is used by two different Parent 1 names in the file')
     for (const [k, label] of [['shirt', 'Shirt'], ['shorts', 'Shorts'], ['jacket', 'Jacket']] as const) {
       const v = r.sizes[k]

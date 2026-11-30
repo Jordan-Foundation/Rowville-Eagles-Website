@@ -21,6 +21,7 @@ export async function createAccountFromInvite(_prev: ConsentFormState, fd: FormD
   if (fd.get('serviceConsent') !== 'on') return { error: 'Please agree to receive service messages — we need these to manage your bookings and account.' }
   if (password.length < 8) return { error: 'Please choose a password of at least 8 characters.' }
   if (password !== String(fd.get('confirm') ?? '')) return { error: 'The passwords don’t match.' }
+  if (!s('firstName') || !s('lastName')) return { error: 'Please add your first and last name.' }
   const mobile = s('mobile').replace(/\s+/g, '')
   if (mobile && !MOBILE.test(mobile)) return { error: 'Please enter an Australian mobile number, e.g. 0412 345 678.' }
 
