@@ -233,7 +233,7 @@ async function playerPlan(p: Payload, o: { r: ImportRow; accountId: number; batc
     account: account.id,
     memberships,
     ...(team ? { team: team.id } : {}),
-    football: { ...(existing?.football ?? {}), position: setIf(r.goalkeeper ? 'Goalkeeper' : 'Outfield', existing?.football?.position) },
+    football: { ...(existing?.football ?? {}), position: setIf(r.raw.position ? (r.goalkeeper ? 'Goalkeeper' : 'Outfield') : undefined, existing?.football?.position) },
     medical: {
       ...(existing?.medical ?? {}),
       conditions: setIf(r.medical, existing?.medical?.conditions),

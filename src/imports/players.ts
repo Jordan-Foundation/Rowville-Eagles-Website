@@ -8,7 +8,7 @@ export const COLUMNS = [
   { key: 'parent1First', header: 'Parent 1 first name', required: true },
   { key: 'parent1Last', header: 'Parent 1 last name', required: true },
   { key: 'parent1Email', header: 'Parent 1 email', required: true },
-  { key: 'parent1Mobile', header: 'Parent 1 mobile', required: true },
+  { key: 'parent1Mobile', header: 'Parent 1 mobile' },
   { key: 'parent1Relationship', header: 'Parent 1 relationship' },
   { key: 'parent2First', header: 'Parent 2 first name' },
   { key: 'parent2Last', header: 'Parent 2 last name' },
@@ -23,13 +23,13 @@ export const COLUMNS = [
   { key: 'gender', header: 'Gender' },
   { key: 'playerMobile', header: 'Player mobile' },
   { key: 'playerEmail', header: 'Player email' },
-  { key: 'eagles', header: 'Rowville Eagles player?', required: true },
+  { key: 'eagles', header: 'Rowville Eagles player?' },
   { key: 'team', header: 'Eagles team' },
-  { key: 'position', header: 'Position', required: true },
-  { key: 'rfa', header: 'RFA player?', required: true },
+  { key: 'position', header: 'Position' },
+  { key: 'rfa', header: 'RFA player?' },
   { key: 'registration', header: 'Registration status' },
   { key: 'paidBefore', header: 'Paid for 1-on-1s, camps or academy before?' },
-  { key: 'number', header: 'Shirt number', required: true },
+  { key: 'number', header: 'Shirt number' },
   { key: 'shirtSize', header: 'Shirt size' },
   { key: 'shortsSize', header: 'Shorts size' },
   { key: 'jacketSize', header: 'Jacket size' },
@@ -144,14 +144,10 @@ export function parsePlayerSheet(rows: unknown[][]): { rows: ImportRow[]; missin
     need('parent1First', 'Parent 1 first name')
     need('parent1Last', 'Parent 1 last name')
     need('parent1Email', 'Parent 1 email')
-    need('parent1Mobile', 'Parent 1 mobile')
     need('playerFirst', 'Player first name')
     need('playerLast', 'Player last name')
     need('dob', 'Date of birth')
-    need('eagles', 'Rowville Eagles player?')
-    need('position', 'Position')
-    need('rfa', 'RFA player?')
-    need('number', 'Shirt number')
+    if (!raw.parent1Mobile) warnings.push('No Parent 1 mobile — they won’t get the launch text, and they’re asked for it when they set up their account')
 
     const email1 = (raw.parent1Email ?? '').toLowerCase()
     if (email1 && !EMAIL.test(email1)) errors.push(`Parent 1 email “${raw.parent1Email}” isn’t a valid email`)
@@ -167,8 +163,14 @@ export function parsePlayerSheet(rows: unknown[][]): { rows: ImportRow[]; missin
       if (v === null && required) return false
       return Boolean(v)
     }
-    const eagles = yn('eagles', 'Rowville Eagles player?', true)
-    const rfa = yn('rfa', 'RFA player?', true)
+    // Blank = No. Only Eagles and RFA players need a position and shirt number — everyone else (camps, 1-on-1s)
+    // picks a number if they later register for an Eagles team or an academy term.
+    const eagles = yn('eagles', 'Rowville Eagles player?')
+    const rfa = yn('rfa', 'RFA player?')
+    if (eagles || rfa) {
+      need('position', 'Position')
+      need('number', 'Shirt number')
+    } else info.push('Not an Eagles or RFA player — no shirt number needed (they pick one if they join a team or academy term)')
     const paidBefore = yn('paidBefore', 'Paid for 1-on-1s, camps or academy before?')
     const send2 = yn('sendParent2', 'Send messages to Parent 2?')
     const photo = toYesNo(raw.photoConsent)
