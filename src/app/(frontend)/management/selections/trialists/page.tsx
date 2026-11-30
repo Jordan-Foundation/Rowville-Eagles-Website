@@ -11,6 +11,7 @@ import { SelectionsNav, Flash } from '../_shared/Nav'
 import { href, selectionContext, type Search } from '../_shared/ctx'
 import { trialistAction } from '../v2-actions'
 import { DrawerHost } from '../_shared/DrawerHost'
+import { SelectAll } from '../_shared/SelectAll'
 import { CHIP_CLASS, CHIP_LABEL } from '@/selections/trial-groups'
 
 export const dynamic = 'force-dynamic'
@@ -88,6 +89,7 @@ export default async function TrialistsPage({ searchParams }: { searchParams: Pr
         <form action={trialistAction} aria-label="Trialists">
           <input type="hidden" name="back" value={back} />
           <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-line bg-surface py-3 text-sm">
+            <SelectAll showCount />
             <span className="text-muted" data-count={rows.length}>{rows.length} trialist{rows.length === 1 ? '' : 's'} · with ticked:</span>
             <button name="outcome" value="successful" className={`${btn} border-emerald-400/60 text-emerald-200`}>Successful</button>
             <button name="outcome" value="unsuccessful" className={`${btn} border-red-400/50 text-red-200`}>Unsuccessful</button>
@@ -106,7 +108,7 @@ export default async function TrialistsPage({ searchParams }: { searchParams: Pr
             <table className="w-full min-w-[900px] text-left text-sm">
               <thead className="text-xs text-muted">
                 <tr>
-                  <th className="w-8 py-2"><span className="sr-only">Select</span></th>
+                  <th className="w-8 py-2"><SelectAll label="Select all trialists" /></th>
                   {['Player', 'Age group', 'Trials', 'Position / notes', 'Status', 'Outcome'].map((h) => <th key={h} className="px-2 py-2 font-medium">{h}</th>)}
                 </tr>
               </thead>
