@@ -1,7 +1,7 @@
 import { randomBytes } from 'crypto'
 import type { Payload } from 'payload'
 import type { PortalLaunch, User } from '@/payload-types'
-import { clubBrand } from '../academy/brand'
+import { academyBrand } from '../academy/brand'
 import { emailLayout } from '../lib/email-templates'
 import { sendEmail } from '../lib/email'
 import { siteUrl } from '../lib/payments'
@@ -9,7 +9,7 @@ import { sendSms, toE164 } from '../lib/sms'
 import { createInvite } from '../lib/invites'
 import { localToUtc, localYmd } from '../lib/time'
 import { makeUnsubscribeToken } from '../lib/unsubscribe-token'
-import { DEFAULT_COPY, fillText, followUpDue, numbersList, playerNames, toEmailHtml, toGsm, type MergeVars } from './render'
+import { DEFAULT_COPY, LEGACY_COPY, fillText, followUpDue, numbersList, playerNames, toEmailHtml, toGsm, type MergeVars } from './render'
 
 /**
  * Portal launch (server): the launch email + text to imported families, one reminder, and the 1-on-1 follow-up.
@@ -23,15 +23,21 @@ const DAY = 86_400_000
 
 export type Filter = { mode?: 'all' | 'not_activated'; team?: number | null; rfa?: boolean; batch?: number | null }
 
+const norm = (t: string) => t.replace(/\s+/g, ' ').trim()
+function copyOr(saved: string | null | undefined, k: keyof typeof DEFAULT_COPY) {
+  return saved && norm(saved) !== norm(LEGACY_COPY[k]) ? saved : DEFAULT_COPY[k]
+}
+
 export async function launchSettings(p: Payload) {
   const g = (await p.findGlobal({ slug: 'portal-launch', depth: 0, ...q })) as PortalLaunch
   return {
     ...g,
-    launchSubject: g.launchSubject || DEFAULT_COPY.launchSubject,
-    launchBody: g.launchBody || DEFAULT_COPY.launchBody,
-    launchSms: g.launchSms || DEFAULT_COPY.launchSms,
-    followUpSubject: g.followUpSubject || DEFAULT_COPY.followUpSubject,
-    followUpBody: g.followUpBody || DEFAULT_COPY.followUpBody,
+    // Saved wording that is still the original Rowville Eagles default counts as unedited → the new RFA wording
+    launchSubject: copyOr(g.launchSubject, 'launchSubject'),
+    launchBody: copyOr(g.launchBody, 'launchBody'),
+    launchSms: copyOr(g.launchSms, 'launchSms'),
+    followUpSubject: copyOr(g.followUpSubject, 'followUpSubject'),
+    followUpBody: copyOr(g.followUpBody, 'followUpBody'),
     reminderEnabled: g.reminderEnabled !== false,
     reminderDays: g.reminderDays ?? 5,
     followUpDays: g.followUpDays ?? 7,
@@ -111,7 +117,7 @@ export async function varsFor(p: Payload, user: User, o: { links: { activation: 
     activation_link: o.links.activation,
     short_link: o.links.short,
     portal_url: siteUrl(),
-    club_phone: clubBrand.phone,
+    club_phone: academyBrand.phone,
     unsubscribe_link: `${siteUrl()}/unsubscribe/${makeUnsubscribeToken(user.id)}`,
     one_on_one_hours: await oneOnOneHours(p),
     book_link: `${siteUrl()}/login?next=${encodeURIComponent('/academy/1-on-1')}`,
@@ -126,7 +132,7 @@ export function render(s: Pick<Settings, 'launchSubject' | 'launchBody' | 'launc
   const subject = fillText(follow ? s.followUpSubject : s.launchSubject, vars, { activated })
   const body = fillText(follow ? s.followUpBody : s.launchBody, vars, { activated })
   // Siblings' numbers go one per line
-  const html = emailLayout('club', [{ heading: kind === 'reminder' ? 'Reminder: your portal is ready' : follow ? 'Booking 1-on-1s' : 'Your new portal is ready', intro: toEmailHtml(body) }], { unsubscribeUrl: vars.unsubscribe_link })
+  const html = emailLayout('academy', [{ heading: kind === 'reminder' ? 'Reminder: your RFA portal is ready' : follow ? 'Booking 1-on-1s' : 'Welcome to Rowville Foundation Academy', intro: toEmailHtml(body, 'academy') }], { unsubscribeUrl: vars.unsubscribe_link })
   return { subject: kind === 'reminder' ? `Reminder: ${subject}` : subject, html, sms: follow || kind === 'reminder' ? null : toGsm(fillText(s.launchSms, vars, { activated })) }
 }
 
@@ -138,7 +144,7 @@ export async function sendTo(p: Payload, user: User, kind: Kind, o: { settings?:
   const links = await linksFor(p, user)
   const vars = await varsFor(p, user, { links, kids: o.kids })
   const m = render(settings, kind, vars, links.activated)
-  const ok = await sendEmail(p, { to: o.test?.email ?? user.email, subject: o.test ? `[Test] ${m.subject}` : m.subject, html: m.html, sender: 'club', userId: o.test ? undefined : user.id, headers: emailHeaders(vars) })
+  const ok = await sendEmail(p, { to: o.test?.email ?? user.email, subject: o.test ? `[Test] ${m.subject}` : m.subject, html: m.html, sender: 'academy', fromName: academyBrand.localName, userId: o.test ? undefined : user.id, headers: emailHeaders(vars) })
   const result = { email: ok, sms: null as null | 'sent' | 'failed' | 'skipped' }
   if (o.test) {
     if (m.sms && o.test.phone) result.sms = (await sendSms(p, { to: o.test.phone, body: m.sms, kind: 'service' })).sent ? 'sent' : 'failed'
@@ -298,7 +304,7 @@ export async function emailNewLink(p: Payload, userId: number) {
   const user = (await p.findByID({ collection: 'users', id: userId, depth: 0, ...q })) as User
   if (user.activated) return false
   const links = await linksFor(p, user, { fresh: true })
-  const html = emailLayout('club', [{ heading: 'Your new link', intro: `Hi ${user.firstName || 'there'}, here’s a fresh link to open your Rowville Eagles account. It works for 14 days.`, cta: { label: 'Open my account', href: links.activation } }])
-  await sendEmail(p, { to: user.email, subject: 'Your new Rowville Eagles account link', html, sender: 'club', userId: user.id })
+  const html = emailLayout('academy', [{ heading: 'Your new link', intro: `Hi ${user.firstName || 'there'}, here’s a fresh link to open your Rowville Foundation Academy account. It works for 14 days.`, cta: { label: 'Open my account', href: links.activation } }])
+  await sendEmail(p, { to: user.email, subject: 'Your new Rowville Foundation Academy account link', html, sender: 'academy', fromName: academyBrand.localName, userId: user.id })
   return true
 }

@@ -54,6 +54,8 @@ type SendOptions = {
   headers?: Record<string, string>
   /** Files to attach (e.g. the weekly pay spreadsheet). */
   attachments?: { filename: string; content: Buffer }[]
+  /** Display name instead of the sender's usual one (same address), e.g. "Rowville Foundation Academy". */
+  fromName?: string
   userId?: number
   req?: PayloadRequest
   /** Also send a phone notification to `userId` (title = the subject) — used for coach emails. */
@@ -83,8 +85,9 @@ export async function sendEmail(payload: Payload, opts: SendOptions): Promise<bo
     await notifyUser(payload, opts.userId, opts.push.type, { title: opts.subject, body: opts.push.body.slice(0, 180), url: opts.push.url, tag: opts.push.tag }).catch(() => 0)
   }
   const text = htmlToText(opts.html)
+  const fromHeader = opts.fromName ? `${opts.fromName.replace(/[<>"]/g, '')} <${from(opts.sender).match(/<([^>]+)>/)?.[1] ?? from(opts.sender)}>` : from(opts.sender)
   if (process.env.RESEND_API_KEY) {
-    const attempt = () => payload.sendEmail({ to: opts.to, from: from(opts.sender), subject: opts.subject, html: opts.html, text, replyTo: opts.replyTo, headers: opts.headers, ...(opts.attachments?.length ? { attachments: opts.attachments } : {}) })
+    const attempt = () => payload.sendEmail({ to: opts.to, from: fromHeader, subject: opts.subject, html: opts.html, text, replyTo: opts.replyTo, headers: opts.headers, ...(opts.attachments?.length ? { attachments: opts.attachments } : {}) })
     try {
       try {
         await attempt()
@@ -108,7 +111,7 @@ export async function sendEmail(payload: Payload, opts: SendOptions): Promise<bo
     const dir = path.resolve(process.cwd(), '.outbox')
     await mkdir(dir, { recursive: true })
     const name = `${new Date().toISOString().replace(/[:.]/g, '-')}-${opts.subject.replace(/[^a-z0-9]+/gi, '-').slice(0, 60)}.html`
-    const head = [`to: ${opts.to}`, `from: ${from(opts.sender)}`, `kind: ${opts.kind ?? 'service'}`, ...Object.entries(opts.headers ?? {}).map(([k, v]) => `${k}: ${v}`)]
+    const head = [`to: ${opts.to}`, `from: ${fromHeader}`, `kind: ${opts.kind ?? 'service'}`, ...Object.entries(opts.headers ?? {}).map(([k, v]) => `${k}: ${v}`)]
     await writeFile(path.join(dir, name), `<!-- ${head.join(' | ')} -->\n${opts.html}`)
     await writeFile(path.join(dir, name.replace(/\.html$/, '.txt')), text)
     for (const a of opts.attachments ?? []) await writeFile(path.join(dir, `${name.replace(/\.html$/, '')}--${a.filename}`), a.content)

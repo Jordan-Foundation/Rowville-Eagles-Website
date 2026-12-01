@@ -149,6 +149,12 @@ describe('launch messages', () => {
     expect(playerNames(['Liam', 'Mia', 'Ava'])).toBe('Liam, Mia and Ava')
     expect(numbersList([{ name: 'Liam', number: 7, team: 'U10 Eagles Gold' }, { name: 'Mia', number: 12, team: null }])).toBe('Liam – #7 – U10 Eagles Gold\nMia – #12')
   })
+  it('RFA launch text: GSM-7, two segments or fewer with typical names', () => {
+    const filled = fillText(DEFAULT_COPY.launchSms, { parent_first_name: 'Katherine', player_names: 'Liam, Mia and Ava', short_link: 'https://www.rowvilleeagles.com.au/a/Ab3dE7x' }, { activated: false })
+    expect(nonGsmChars(filled)).toEqual([])
+    expect(smsSegments(filled).segments).toBeLessThanOrEqual(2)
+    expect(filled).toMatch(/^Rowville Foundation Academy \(formerly Foundation Football\)/)
+  })
   it('SMS templates are plain GSM-7 only', () => {
     expect(nonGsmChars(DEFAULT_COPY.launchSms)).toEqual([])
     expect(smsSegments(DEFAULT_COPY.launchSms).unicode).toBe(false)
@@ -168,7 +174,12 @@ describe('launch messages', () => {
     expect(html).toMatch(/<a href="https:\/\/x\/act"[^>]*>Open my account<\/a>/)
     expect(html).toMatch(/<ul/)
     expect(html).toMatch(/<ol/)
-    expect(html).toMatch(/<strong>What you can do in the portal<\/strong>/)
+    expect(html).toMatch(/<strong>Everything else for RFA players, in one place<\/strong>/)
+    expect(html).toMatch(/<strong>Foundation Football is now Rowville Foundation Academy \(RFA\)\.<\/strong>/)
+    // Book a 1-on-1 is the second button, before the feature list
+    const book = html.indexOf('Book a 1-on-1'), list = html.indexOf('Everything else for RFA players')
+    expect(book).toBeGreaterThan(html.indexOf('Open my account'))
+    expect(book).toBeLessThan(list)
   })
   it('follow-up is due at 6:30pm Melbourne, 7 days after the launch email', () => {
     const due = followUpDue('2026-11-23T08:00:00Z', 7, localToUtc, localYmd)
