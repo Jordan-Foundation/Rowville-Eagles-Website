@@ -4,8 +4,9 @@ import { useActionState } from 'react'
 import { Input, PasswordInput } from '@/components/forms/Field'
 import { CONSENT_WORDING } from '@/lib/consent-wording'
 import { createAccountFromInvite, type ConsentFormState } from './consent-actions'
+import { PendingPlayerFields } from '@/components/forms/PendingPlayerFields'
 
-export function CreateAccountForm(props: { invite: string; email: string; firstName?: string | null; lastName?: string | null; mobile?: string | null; next?: string | null }) {
+export function CreateAccountForm(props: { invite: string; email: string; firstName?: string | null; lastName?: string | null; mobile?: string | null; next?: string | null; pending?: { key: string; first: string; last: string }[] }) {
   const [state, action, pending] = useActionState<ConsentFormState, FormData>(createAccountFromInvite, {})
   return (
     <form action={action} className="space-y-4">
@@ -19,6 +20,7 @@ export function CreateAccountForm(props: { invite: string; email: string; firstN
         <Input label="Last name" name="lastName" autoComplete="family-name" required defaultValue={props.lastName ?? ''} />
       </div>
       <Input label="Mobile" name="mobile" type="tel" autoComplete="tel" placeholder="0412 345 678" defaultValue={props.mobile ?? ''} required={!props.mobile} hint="For session reminders and messages from your coach." />
+      {props.pending && props.pending.length > 0 && <PendingPlayerFields players={props.pending} />}
       <PasswordInput label="Password" name="password" autoComplete="new-password" minLength={8} required />
       <PasswordInput label="Confirm password" name="confirm" autoComplete="new-password" minLength={8} required />
 

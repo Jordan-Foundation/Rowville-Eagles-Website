@@ -1,4 +1,6 @@
 import { ReflectionsCard } from './ReflectionsCard'
+import { PendingPlayerFields } from '@/components/forms/PendingPlayerFields'
+import { completeDetailsAction } from './pending-actions'
 import { GuideLink } from '@/components/GuideLink'
 import { academyBrand } from '@/academy/brand'
 import Link from 'next/link'
@@ -33,11 +35,12 @@ export const generateMetadata = (): Promise<Metadata> => appPageMetadata({ title
 const orderStatus: Record<string, string> = { paid: 'Being prepared', ready: 'Ready to collect', completed: 'Collected / sent', cancelled: 'Cancelled', refunded: 'Refunded' }
 const tagLabel = { rowville: 'Rowville player', rfa: 'RFA', 'foundation-plus': 'Foundation+ player' } as const
 
-export default async function AccountPage({ searchParams }: { searchParams: Promise<{ welcome?: string; view?: string }> }) {
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ welcome?: string; view?: string; details?: string; detailsError?: string }> }) {
   const user = await currentUser()
   if (!user) redirect('/login?next=/account')
-  const { welcome, view } = await searchParams
+  const { welcome, view, details, detailsError } = await searchParams
   const needNumbers = user ? await (await import('@/numbers/service')).familyNeedsNumbers(await payload(), user.id) : []
+  const waitingPlayers = (await (await import('@/imports/run')).pendingPlayersFor(await payload(), user.id).catch(() => [])).map((x) => ({ key: x.key, first: x.first, last: x.last }))
   // Management and coaches land on their own dashboard; their family page is one click away (?view=family)
   const home = homeFor(user)
   if (home !== '/account' && view !== 'family') redirect(home)
@@ -144,6 +147,15 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <LogoutButton />
       </div>
       {welcome && <p className="mt-6 rounded-xl border border-accent bg-accent/10 px-5 py-4">Your account is ready. Welcome to the Eagles!</p>}
+      {details && <p role="status" className="mt-6 rounded-xl border border-accent bg-accent/10 px-5 py-4" data-details-saved>Thanks — {Number(details) === 1 ? 'your player is' : 'your players are'} all set up.</p>}
+      {waitingPlayers.length > 0 && (
+        <form action={completeDetailsAction} className="mt-6 space-y-4 rounded-2xl border-2 border-accent p-6" data-details-card>
+          <p className="font-semibold">Action needed: finish setting up {waitingPlayers.map((x) => x.first).join(' and ')}</p>
+          {detailsError && <p role="alert" className="rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-700">{detailsError}</p>}
+          <PendingPlayerFields players={waitingPlayers} />
+          <button className="rounded-full bg-accent px-6 py-3 font-semibold text-accent-ink hover:brightness-110">Save details</button>
+        </form>
+      )}
       <AppTaskCard appName={APP[appBrand].name} installed={appState.installed} push={appState.push} show={appState.showCard} />
       {surveys.length > 0 && (
         <div className="mt-6 rounded-xl border-2 border-accent bg-accent/10 px-5 py-4" data-prefs-banner>

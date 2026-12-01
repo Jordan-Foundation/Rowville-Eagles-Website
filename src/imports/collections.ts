@@ -45,6 +45,12 @@ export const userImportFields: Field[] = [
         { name: 'postcode', type: 'text' },
         { name: 'getsMessages', label: 'Gets launch messages', type: 'checkbox', defaultValue: true },
       ] },
+      {
+        name: 'pendingPlayers',
+        label: 'Players waiting for details',
+        type: 'json',
+        admin: { readOnly: true, description: 'Imported without a date of birth or last name. The family adds them when they set up their account (or from their account page), and the player is saved then.' },
+      },
     ],
   },
   {

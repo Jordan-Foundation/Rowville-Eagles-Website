@@ -51,7 +51,7 @@ export default async function ActivatePage({ searchParams }: { searchParams: Pro
       body = user.activated ? (
         <p className="text-center">Your account is already set up. <Link href="/login" className="font-semibold text-brand underline">Log in</Link></p>
       ) : (
-        <CreateAccountForm invite={invite} email={user.email} firstName={user.firstName} lastName={user.lastName} mobile={user.phone} next={next} />
+        <CreateAccountForm invite={invite} email={user.email} firstName={user.firstName} lastName={user.lastName} mobile={user.phone} next={next} pending={(await (await import('@/imports/run')).pendingPlayersFor(p, user.id)).map((x) => ({ key: x.key, first: x.first, last: x.last }))} />
       )
     } else {
       title = check.reason === 'used' ? 'Link already used' : 'This link has expired'

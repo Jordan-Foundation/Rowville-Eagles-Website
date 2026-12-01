@@ -14,10 +14,10 @@ export function ImportForm() {
   const [result, doImport, importing] = useActionState<ImportState, FormData>(importAction, {})
   const [filter, setFilter] = useState<'all' | 'error' | 'warning' | 'ok'>('all')
   if (result.done) {
-    const c = result.done.counts as { familiesCreated: number; familiesMatched: number; playersCreated: number; playersUpdated: number; unchanged: number; skipped: number; failed: string[] }
+    const c = result.done.counts as { familiesCreated: number; familiesMatched: number; playersCreated: number; playersUpdated: number; unchanged: number; playersPending?: number; skipped: number; failed: string[] }
     return (
       <div role="status" className="panel space-y-3 border border-line p-5" data-import-done>
-        <p className="text-lg font-semibold">Imported: {c.familiesCreated} new famil{c.familiesCreated === 1 ? 'y' : 'ies'}, {c.familiesMatched} matched · {c.playersCreated} players created, {c.playersUpdated} updated{c.unchanged ? `, ${c.unchanged} unchanged` : ''}{c.skipped ? ` · ${c.skipped} rows skipped (errors)` : ''}.</p>
+        <p className="text-lg font-semibold">Imported: {c.familiesCreated} new famil{c.familiesCreated === 1 ? 'y' : 'ies'}, {c.familiesMatched} matched · {c.playersCreated} players created, {c.playersUpdated} updated{c.unchanged ? `, ${c.unchanged} unchanged` : ''}{c.playersPending ? ` · ${c.playersPending} waiting for the family to add details` : ''}{c.skipped ? ` · ${c.skipped} rows skipped (errors)` : ''}.</p>
         {c.failed?.length > 0 && <p role="alert" className="text-sm text-red-300">Couldn’t import these families (nothing was saved for them): {c.failed.join(', ')}</p>}
         <p className="text-sm text-muted">Nobody has been messaged. Send the launch email from <Link href="/management/launch" className="underline">Portal launch</Link> when you’re ready.</p>
         <p className="flex flex-wrap gap-4 text-sm"><Link href="/management/players/import" className="underline">Back to imports</Link><Link href="/management/players/owing" className="underline">Registration owing →</Link></p>
@@ -36,8 +36,8 @@ export function ImportForm() {
       </form>
       {t && (
         <>
-          <dl className="grid gap-3 text-sm sm:grid-cols-4 lg:grid-cols-7" data-totals>
-            {([['New families', t.familiesNew, 'families-new'], ['Matched families', t.familiesMatched, 'families-matched'], ['Players to create', t.playersCreate, 'players-create'], ['Players to update', t.playersUpdate, 'players-update'], ['Unchanged', t.playersUnchanged, 'players-unchanged'], ['Rows with errors', t.errors, 'errors'], ['Rows with warnings', t.warnings, 'warnings']] as const).map(([k, v, key]) => (
+          <dl className="grid gap-3 text-sm sm:grid-cols-4 lg:grid-cols-8" data-totals>
+            {([['New families', t.familiesNew, 'families-new'], ['Matched families', t.familiesMatched, 'families-matched'], ['Players to create', t.playersCreate, 'players-create'], ['Players to update', t.playersUpdate, 'players-update'], ['Unchanged', t.playersUnchanged, 'players-unchanged'], ['Waiting for details', t.playersPending ?? 0, 'players-pending'], ['Rows with errors', t.errors, 'errors'], ['Rows with warnings', t.warnings, 'warnings']] as const).map(([k, v, key]) => (
               <div key={k} className="border border-line p-3" data-total={key} data-value={v}><dt className="text-xs text-muted">{k}</dt><dd className="font-display text-3xl font-semibold">{v}</dd></div>
             ))}
           </dl>
@@ -52,7 +52,7 @@ export function ImportForm() {
                 {shown.map((r) => (
                   <tr key={r.line} data-row={r.line} data-status={r.status} className="align-top">
                     <td className="px-3 py-2 text-muted">{r.line}</td>
-                    <td className="px-3 py-2">{r.player.first} {r.player.last}<span className="block text-xs text-muted">{r.action === 'update' ? 'Update existing player' : r.action === 'unchanged' ? 'Already in the portal — no changes' : r.action === 'create' ? 'New player' : ''}</span></td>
+                    <td className="px-3 py-2">{r.player.first} {r.player.last}<span className="block text-xs text-muted">{r.action === 'update' ? 'Update existing player' : r.action === 'unchanged' ? 'Already in the portal — no changes' : r.action === 'create' ? 'New player' : r.action === 'pending' ? 'Saved when the family adds the missing details' : ''}</span></td>
                     <td className="px-3 py-2">{r.player.dob ?? '—'}</td>
                     <td className="px-3 py-2">{r.parent1.first} {r.parent1.last}<span className="block text-xs text-muted">{r.parent1.email} · {r.family === 'existing' ? 'existing family' : 'new family'}</span></td>
                     <td className="px-3 py-2">{[r.eagles ? r.team || 'Eagles' : null, r.rfa ? 'RFA' : null].filter(Boolean).join(' · ') || '—'}</td>

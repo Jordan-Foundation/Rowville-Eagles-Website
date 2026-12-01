@@ -6,7 +6,7 @@ import { localYmd } from '../lib/time'
 import { slotKey } from '../numbers/rules'
 import { numberAudit, rangeForYear } from '../numbers/service'
 import { findKnown, portalPlayers } from './known-players'
-import { checkRows, parsePlayerSheet, playerKey, rowStatus, type ImportContext, type ImportRow } from './players'
+import { checkPendingAnswer, checkRows, parsePlayerSheet, playerKey, rowStatus, type ImportContext, type ImportRow } from './players'
 
 /**
  * Existing player import (server): preview (nothing saved) → import valid rows family by family → undo a batch.
@@ -51,10 +51,10 @@ export async function importContext(p: Payload): Promise<ImportContext & { kitId
   }
 }
 
-export type PreviewRow = ImportRow & { status: 'ok' | 'warning' | 'error'; family: 'new' | 'existing'; player: ImportRow['player']; action: 'create' | 'update' | 'unchanged' | 'skip' }
+export type PreviewRow = ImportRow & { status: 'ok' | 'warning' | 'error'; family: 'new' | 'existing'; player: ImportRow['player']; action: 'create' | 'update' | 'unchanged' | 'skip' | 'pending' }
 export type Preview = {
   rows: PreviewRow[]
-  totals: { familiesNew: number; familiesMatched: number; playersCreate: number; playersUpdate: number; playersUnchanged: number; errors: number; warnings: number }
+  totals: { familiesNew: number; familiesMatched: number; playersCreate: number; playersUpdate: number; playersUnchanged: number; playersPending: number; errors: number; warnings: number }
 }
 
 /** Find the family for a Parent 1 email (or, failing that, the same mobile). */
@@ -94,10 +94,10 @@ export async function previewImport(p: Payload, sheet: unknown[][]): Promise<Pre
     for (const k of findKnown(known, r.player).filter((k) => k.accountId !== (fam?.accountId ?? null))) {
       r.warnings.push(`A player with the same name and date of birth is already in the portal under another family (${k.email || 'no email'}${k.team ? `, ${k.team}` : ''}) — check it isn’t the same child`)
     }
-    const existing = fam?.accountId && r.player.dob ? await findPlayer(p, fam.accountId, r) : null
+    const existing = fam?.accountId && r.player.dob && !r.pending ? await findPlayer(p, fam.accountId, r) : null
     const status = rowStatus(r)
     const changes = existing && status !== 'error' ? (await playerPlan(p, { r, accountId: fam!.accountId!, batchId: null, ctx, existing })).changed : true
-    out.push({ ...r, status, family: fam?.status ?? 'new', action: status === 'error' ? 'skip' : !existing ? 'create' : changes ? 'update' : 'unchanged' })
+    out.push({ ...r, status, family: fam?.status ?? 'new', action: status === 'error' ? 'skip' : r.pending ? 'pending' : !existing ? 'create' : changes ? 'update' : 'unchanged' })
   }
   const ok = out.filter((r) => r.status !== 'error')
   const fams = new Map(ok.map((r) => [r.parent1.email, r.family]))
@@ -109,6 +109,7 @@ export async function previewImport(p: Payload, sheet: unknown[][]): Promise<Pre
       playersCreate: ok.filter((r) => r.action === 'create').length,
       playersUpdate: ok.filter((r) => r.action === 'update').length,
       playersUnchanged: ok.filter((r) => r.action === 'unchanged').length,
+      playersPending: ok.filter((r) => r.action === 'pending').length,
       errors: out.filter((r) => r.status === 'error').length,
       warnings: out.filter((r) => r.status === 'warning').length,
     },
@@ -154,7 +155,7 @@ export async function runImport(p: Payload, o: { sheet: unknown[][]; fileName: s
   const ctx = await importContext(p)
   const batch = await p.create({ collection: 'import-batches', ...q, data: { fileName: o.fileName.slice(0, 200), by: o.by.id, status: 'imported' } })
   const log: Log = { users: [], participants: [], updated: [], members: [], numbers: [], fitout: [], fitoutSession: null, usersUpdated: [] }
-  const counts = { familiesCreated: 0, familiesMatched: 0, playersCreated: 0, playersUpdated: 0, unchanged: 0, skipped: preview.totals.errors, failed: [] as string[] }
+  const counts = { familiesCreated: 0, familiesMatched: 0, playersCreated: 0, playersUpdated: 0, unchanged: 0, playersPending: 0, skipped: preview.totals.errors, failed: [] as string[] }
   const valid = preview.rows.filter((r) => r.status !== 'error')
   const byFamily = new Map<string, PreviewRow[]>()
   for (const r of valid) byFamily.set(r.parent1.email, [...(byFamily.get(r.parent1.email) ?? []), r])
@@ -202,9 +203,19 @@ export async function runImport(p: Payload, o: { sheet: unknown[][]; fileName: s
           log.users.push(u2.id)
         }
       }
+      const waiting: PreviewRow[] = []
       for (const r of rows) {
+        if (r.pending) { waiting.push(r); continue }
         const res = await importPlayer(p, { r, account, batchId: batch.id, ctx, log, by: o.by })
         counts[res === 'created' ? 'playersCreated' : res === 'updated' ? 'playersUpdated' : 'unchanged']++
+      }
+      // Missing date of birth / last name: kept on the family's account until they add the details
+      if (waiting.length) {
+        const fresh = (await p.findByID({ collection: 'users', id: account.id, depth: 0, ...q })) as User
+        if (!log.users.includes(fresh.id) && !log.usersUpdated.some((u) => u.id === fresh.id)) log.usersUpdated.push({ id: fresh.id, before: { firstName: fresh.firstName, lastName: fresh.lastName, phone: fresh.phone, imported: fresh.imported } })
+        const list = waiting.reduce((acc, r) => addPending(acc, r, batch.id), pendingOf(fresh))
+        await p.update({ collection: 'users', id: fresh.id, ...q, context: { skipWelcome: true }, data: { imported: { ...(fresh.imported ?? {}), batch: rel(fresh.imported?.batch) ?? batch.id, pendingPlayers: list } } })
+        counts.playersPending += waiting.length
       }
     } catch (e) {
       p.logger.error({ err: e, msg: `Import of family ${email} failed` })
@@ -267,7 +278,7 @@ async function playerPlan(p: Payload, o: { r: ImportRow; accountId: number; batc
   return { data, team, changed }
 }
 
-async function importPlayer(p: Payload, o: { r: PreviewRow; account: User; batchId: number; ctx: Awaited<ReturnType<typeof importContext>>; log: Log; by: User }): Promise<'created' | 'updated' | 'unchanged'> {
+async function importPlayer(p: Payload, o: { r: PreviewRow; account: User; batchId: number; ctx: Awaited<ReturnType<typeof importContext>>; log: Log; by: User | null }): Promise<'created' | 'updated' | 'unchanged'> {
   const { r, account, batchId, ctx, log } = o
   const existing = await findPlayer(p, account.id, r)
   const { data, team, changed: willChange } = await playerPlan(p, { r, accountId: account.id, batchId, ctx, existing })
@@ -304,7 +315,7 @@ async function importPlayer(p: Payload, o: { r: PreviewRow; account: User; batch
       if (cur) await p.update({ collection: 'player-numbers', id: cur.id, ...q, data: { status: 'released', slot: null, releasedAt: new Date().toISOString() } })
       const n = await p.create({ collection: 'player-numbers', ...q, data: { participant: kid.id, birthYear: r.player.birthYear, number: r.number, status: 'active', slot: slotKey(r.player.birthYear, r.number), assignedAt: new Date().toISOString(), assignedBy: 'admin' } })
       log.numbers.push({ id: n.id, participant: kid.id, previous: cur ? { birthYear: cur.birthYear, number: cur.number } : null })
-      await numberAudit(p, { participant: kid.id, action: cur ? 'changed' : 'assigned', oldNumber: cur?.number, newNumber: r.number, birthYear: r.player.birthYear, by: o.by.id, note: 'Imported existing player' })
+      await numberAudit(p, { participant: kid.id, action: cur ? 'changed' : 'assigned', oldNumber: cur?.number, newNumber: r.number, birthYear: r.player.birthYear, by: o.by?.id ?? null, note: o.by ? 'Imported existing player' : 'Imported player — family added details' })
       if (result === 'unchanged') result = 'updated'
     }
   }
@@ -320,18 +331,78 @@ async function importPlayer(p: Payload, o: { r: PreviewRow; account: User; batch
     .filter((x): x is { item: number; size: string } => Boolean(x))
   if (sizes.length) {
     if (!log.fitoutSession) {
-      const s = await p.create({ collection: 'fitout-sessions', ...q, data: { name: `Imported kit sizes (import ${batchId})`, date: new Date().toISOString(), program: 'both', createdBy: o.by.id } })
+      const s = await p.create({ collection: 'fitout-sessions', ...q, data: { name: `Imported kit sizes (import ${batchId})`, date: new Date().toISOString(), program: 'both', createdBy: o.by?.id ?? undefined } })
       log.fitoutSession = s.id
     }
     const { docs: prior } = await p.find({ collection: 'fitout-entries', where: { participant: { equals: kid.id } }, sort: '-updatedAt', limit: 1, depth: 0, ...q })
     const same = prior[0] && JSON.stringify((prior[0].sizes ?? []).map((s) => [rel(s.item), s.size]).sort()) === JSON.stringify(sizes.map((s) => [s.item, s.size]).sort())
     if (!same) {
-      const e = await p.create({ collection: 'fitout-entries', ...q, data: { key: `${log.fitoutSession}-${kid.id}`, session: log.fitoutSession, participant: kid.id, sizes, notes: 'Imported', updatedBy: o.by.id } })
+      const e = await p.create({ collection: 'fitout-entries', ...q, data: { key: `${log.fitoutSession}-${kid.id}`, session: log.fitoutSession, participant: kid.id, sizes, notes: 'Imported', updatedBy: o.by?.id ?? undefined } })
       log.fitout.push(e.id)
       if (result === 'unchanged') result = 'updated'
     }
   }
+  // Eagles / RFA player with no shirt number in the file: they pick one when they log in
+  if ((r.eagles || r.rfa) && r.number === null) await (await import('../numbers/service')).requireNumber(p, kid.id).catch((e) => p.logger.error({ err: e, msg: 'Shirt number requirement failed' }))
   return result
+}
+
+// ── Players waiting for details (no date of birth / last name in the file) ──────────────────────
+
+export type PendingPlayer = { key: string; batch: number; first: string; last: string; row: ImportRow }
+const pendingKey = (first: string, last: string) => `${lc(first)}|${lc(last)}`
+export const pendingOf = (u: Pick<User, 'imported'>): PendingPlayer[] => (Array.isArray(u.imported?.pendingPlayers) ? (u.imported!.pendingPlayers as PendingPlayer[]) : [])
+function addPending(list: PendingPlayer[], r: ImportRow, batch: number): PendingPlayer[] {
+  const { errors: _e, warnings: _w, info: _i, ...row } = r as ImportRow & { status?: unknown; action?: unknown; family?: unknown }
+  delete (row as { status?: unknown }).status
+  delete (row as { action?: unknown }).action
+  delete (row as { family?: unknown }).family
+  const key = pendingKey(r.player.first, r.player.first ? r.player.last : '')
+  return [...list.filter((x) => lc(x.first) !== lc(r.player.first)), { key, batch, first: r.player.first, last: r.player.last, row: { ...row, errors: [], warnings: [], info: [] } as ImportRow }]
+}
+
+/** The family's account (a Parent 2 login → the main family account). */
+async function familyAccount(p: Payload, userId: number) {
+  const u = (await p.findByID({ collection: 'users', id: userId, depth: 0, ...q })) as User
+  return rel(u.familyAccount) ? ((await p.findByID({ collection: 'users', id: rel(u.familyAccount)!, depth: 0, ...q })) as User) : u
+}
+
+/** Players this login's family still needs to add details for. */
+export async function pendingPlayersFor(p: Payload, userId: number) {
+  return pendingOf(await familyAccount(p, userId))
+}
+
+export class PendingError extends Error {}
+export { checkPendingAnswer }
+
+/**
+ * The family adds the missing details: each waiting player is saved exactly as the import would have (team, number,
+ * registration, medical…), then removed from the waiting list. A clashing shirt number is dropped — they pick one.
+ */
+export async function completePendingPlayers(p: Payload, userId: number, answers: { key: string; dob: string; last: string }[]) {
+  const account = await familyAccount(p, userId)
+  const list = pendingOf(account)
+  if (!list.length) return { saved: 0 }
+  const today = localYmd(new Date())
+  const checked = list.map((x) => {
+    const a = answers.find((y) => y.key === x.key)
+    const r = a ? checkPendingAnswer({ dob: a.dob, last: a.last || x.last }, today) : 'Please add the missing details.'
+    if (typeof r === 'string') throw new PendingError(`${x.first}: ${r}`)
+    return { x, ...r }
+  })
+  const ctx = await importContext(p)
+  let saved = 0
+  for (const { x, dob, last } of checked) {
+    const r: PreviewRow = { ...x.row, player: { ...x.row.player, dob, last, birthYear: Number(dob.slice(0, 4)) }, pending: false, errors: [], warnings: [], info: [], status: 'ok', family: 'existing', action: 'create' }
+    checkRows([r], ctx)
+    if (r.errors.some((e) => /^#\d+ /.test(e))) r.number = null // number already taken → they pick one instead
+    const session = (await p.find({ collection: 'fitout-sessions', where: { name: { equals: `Imported kit sizes (import ${x.batch})` } }, limit: 1, depth: 0, ...q })).docs[0]
+    const log: Log = { users: [], participants: [], updated: [], members: [], numbers: [], fitout: [], fitoutSession: session?.id ?? null, usersUpdated: [] }
+    await importPlayer(p, { r, account, batchId: x.batch, ctx, log, by: null })
+    saved++
+  }
+  await p.update({ collection: 'users', id: account.id, ...q, context: { skipWelcome: true }, data: { imported: { ...(account.imported ?? {}), pendingPlayers: [] } } })
+  return { saved }
 }
 
 /** Remove what a (part of a) batch created and put back what it changed. */

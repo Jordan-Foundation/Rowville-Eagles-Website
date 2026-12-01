@@ -54,6 +54,10 @@ export async function familyKids(p: Payload, familyIds: number[]) {
     const a = rel(k.account)!
     out.set(a, [...(out.get(a) ?? []), row])
   }
+  // Players still waiting for the family to add a date of birth / last name are named too
+  const { docs: fams } = await p.find({ collection: 'users', where: { id: { in: familyIds } }, limit: familyIds.length, depth: 0, ...q, pagination: false, select: { imported: true } })
+  const { pendingOf } = await import('../imports/run')
+  for (const f of fams) for (const x of pendingOf(f)) out.set(f.id, [...(out.get(f.id) ?? []), { name: x.first, number: null, team: null, teamId: null, rfa: Boolean(x.row.rfa) }])
   return out
 }
 
