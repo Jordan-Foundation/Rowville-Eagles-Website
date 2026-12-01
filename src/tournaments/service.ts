@@ -197,17 +197,74 @@ export async function familyTournaments(p: Payload, accountId: number) {
   return docs.filter((i) => typeof i.tournament === 'object' && ((i.tournament as RfaTournament).endDate ?? (i.tournament as RfaTournament).startDate) >= today).map((i) => ({ inv: i, t: i.tournament as RfaTournament, s: i.squad as TournamentSquad, url: `/tournaments/invite/${i.token}`, when: dateRange(i.tournament as RfaTournament) }))
 }
 
-/** RFA players Management can invite: Academy-enrolled (RFA tag or a paid term registration), filtered by year of birth. */
-export async function rfaPlayers(p: Payload, o: { birthYears?: number[]; q?: string } = {}) {
-  const { docs: regs } = await p.find({ ...q, collection: 'academy-registrations', where: { status: { equals: 'paid' } }, limit: 5000, pagination: false, select: { participant: true } })
-  const ids = [...new Set(regs.map((r) => rel(r.participant)).filter((x): x is number => Boolean(x)))]
-  const where = { or: [{ memberships: { contains: 'rfa' } }, ...(ids.length ? [{ id: { in: ids } }] : [])] }
-  const { docs } = await p.find({ ...q, collection: 'participants', where: where as never, sort: 'firstName', limit: 3000, pagination: false })
+export type InvitablePlayer = { key: string; participantId: number | null; firstName: string; lastName: string; dateOfBirth: string | null; rfa: boolean; eagles: boolean; trial: boolean }
+
+/**
+ * Players Management can invite to a tournament: anyone in the portal (not marked inactive) plus this season's
+ * Eagles trial players who don't have a player record yet — or just RFA / Eagles / trial players.
+ * Trial players are keyed "e:<entry id>" and get a player record (and family account) when invited.
+ */
+export async function tournamentPlayers(p: Payload, o: { birthYears?: number[]; q?: string; who?: 'all' | 'rfa' | 'eagles' | 'trials' } = {}): Promise<InvitablePlayer[]> {
+  const { getAgeRules } = await import('../lib/age-rules')
+  const { season } = await getAgeRules(p)
+  const [{ docs: regs }, { docs: entries }] = await Promise.all([
+    p.find({ ...q, collection: 'academy-registrations', where: { status: { equals: 'paid' } }, limit: 5000, pagination: false, select: { participant: true } }),
+    p.find({ ...q, collection: 'selection-entries', where: { kind: { equals: 'rowville' }, season: { equals: season } }, limit: 5000, pagination: false, select: { participant: true, player: true } }),
+  ])
+  const paidTerm = new Set(regs.map((r) => rel(r.participant)).filter((x): x is number => Boolean(x)))
+  const trialKids = new Set(entries.map((e) => rel(e.participant)).filter((x): x is number => Boolean(x)))
+  const who = o.who ?? 'all'
+  const where =
+    who === 'rfa' ? { or: [{ memberships: { contains: 'rfa' } }, ...(paidTerm.size ? [{ id: { in: [...paidTerm] } }] : [])] }
+    : who === 'eagles' ? { memberships: { contains: 'rowville' } }
+    : who === 'trials' ? (trialKids.size ? { id: { in: [...trialKids] } } : { id: { equals: -1 } })
+    : { status: { not_equals: 'inactive' } }
+  const { docs } = await p.find({ ...q, collection: 'participants', where: where as never, sort: 'firstName', limit: 10000, pagination: false, select: { firstName: true, lastName: true, dateOfBirth: true, memberships: true, status: true } })
+  const day = (d?: string | null) => (d ? new Date(new Date(d).getTime() + 12 * 3_600_000).toISOString().slice(0, 10) : '')
+  const nameKey = (f?: string | null, l?: string | null, d?: string | null) => `${(f ?? '').trim().toLowerCase()}|${(l ?? '').trim().toLowerCase()}|${day(d)}`
+  const out: InvitablePlayer[] = docs.map((k) => ({ key: `p:${k.id}`, participantId: k.id, firstName: k.firstName, lastName: k.lastName, dateOfBirth: k.dateOfBirth ?? null, rfa: (k.memberships ?? []).includes('rfa') || paidTerm.has(k.id), eagles: (k.memberships ?? []).includes('rowville'), trial: trialKids.has(k.id) }))
+  // Trial players with no player record yet (not already listed under the same name + date of birth)
+  if (who === 'all' || who === 'trials') {
+    const known = new Set(out.map((k) => nameKey(k.firstName, k.lastName, k.dateOfBirth)))
+    for (const e of entries) {
+      if (rel(e.participant) || !e.player?.firstName) continue
+      const k = nameKey(e.player.firstName, e.player.lastName, e.player.dateOfBirth)
+      if (known.has(k)) continue
+      known.add(k)
+      out.push({ key: `e:${e.id}`, participantId: null, firstName: e.player.firstName, lastName: e.player.lastName ?? '', dateOfBirth: e.player.dateOfBirth ?? null, rfa: false, eagles: false, trial: true })
+    }
+  }
   const term = (o.q ?? '').trim().toLowerCase()
-  return docs.filter((k) => {
-    const by = birthYearOf(k.dateOfBirth)
-    if (o.birthYears?.length && (!by || !o.birthYears.includes(by))) return false
-    if (term && !`${k.firstName} ${k.lastName}`.toLowerCase().includes(term)) return false
-    return true
-  })
+  return out
+    .filter((k) => {
+      const by = birthYearOf(k.dateOfBirth)
+      if (o.birthYears?.length && (!by || !o.birthYears.includes(by))) return false
+      if (term && !`${k.firstName} ${k.lastName}`.toLowerCase().includes(term)) return false
+      return true
+    })
+    .sort((a, b) => a.firstName.localeCompare(b.firstName) || a.lastName.localeCompare(b.lastName))
+}
+/** @deprecated kept for older callers — RFA players only */
+export const rfaPlayers = (p: Payload, o: { birthYears?: number[]; q?: string } = {}) => tournamentPlayers(p, { ...o, who: 'rfa' })
+
+/** Ticked boxes ("p:<participant>" or "e:<trial entry>") → player ids; a trial player gets a player record + family account. */
+export async function resolveInvitees(p: Payload, keys: string[]): Promise<number[]> {
+  const { ensureAccount, findOrCreateParticipant } = await import('../lib/accounts')
+  const ids: number[] = []
+  for (const key of keys) {
+    const [kind, raw] = key.split(':')
+    const id = Number(raw)
+    if (!id) continue
+    if (kind === 'p') { ids.push(id); continue }
+    if (kind !== 'e') continue
+    const e = await p.findByID({ ...q, collection: 'selection-entries', id, depth: 0, disableErrors: true })
+    if (!e) continue
+    if (rel(e.participant)) { ids.push(rel(e.participant)!); continue }
+    if (!e.contact?.email || !e.player?.dateOfBirth) throw new TournamentError(`${e.player?.firstName ?? 'A trial player'} has no parent email or date of birth on their trial form, so they can’t be invited yet.`)
+    const { user } = await ensureAccount(p, e.contact)
+    const kid = await findOrCreateParticipant(p, user.id, { firstName: e.player.firstName, lastName: e.player.lastName || '-', dateOfBirth: e.player.dateOfBirth, gender: e.player.gender ?? undefined })
+    await p.update({ ...q, collection: 'selection-entries', id: e.id, context: { skipOffer: true }, data: { participant: kid.id, account: user.id } })
+    ids.push(kid.id)
+  }
+  return ids
 }

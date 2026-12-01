@@ -18,8 +18,8 @@ export const COLUMNS = [
   { key: 'suburb', header: 'Suburb' },
   { key: 'postcode', header: 'Postcode' },
   { key: 'playerFirst', header: 'Player first name', required: true },
-  { key: 'playerLast', header: 'Player last name', required: true },
-  { key: 'dob', header: 'Date of birth', required: true },
+  { key: 'playerLast', header: 'Player last name' },
+  { key: 'dob', header: 'Date of birth' },
   { key: 'gender', header: 'Gender' },
   { key: 'playerMobile', header: 'Player mobile' },
   { key: 'playerEmail', header: 'Player email' },
@@ -99,6 +99,8 @@ export type ImportRow = {
   parent2: { first: string; last: string; email: string; mobile: string | null; send: boolean } | null
   suburb: string
   postcode: string
+  /** Missing date of birth or last name: saved on the family's account and created when they add the details */
+  pending: boolean
   player: { first: string; last: string; dob: string | null; birthYear: number | null; gender: string | null; mobile: string | null; email: string }
   eagles: boolean
   team: string
@@ -144,8 +146,6 @@ export function parsePlayerSheet(rows: unknown[][]): { rows: ImportRow[]; missin
     if (!raw.parent1First || !raw.parent1Last) warnings.push('No Parent 1 name — emails start “Hi there”, and they’re asked for their name when they set up their account')
     need('parent1Email', 'Parent 1 email')
     need('playerFirst', 'Player first name')
-    need('playerLast', 'Player last name')
-    need('dob', 'Date of birth')
     if (!raw.parent1Mobile) warnings.push('No Parent 1 mobile — they won’t get the launch text, and they’re asked for it when they set up their account')
 
     const email1 = (raw.parent1Email ?? '').toLowerCase()
@@ -167,8 +167,7 @@ export function parsePlayerSheet(rows: unknown[][]): { rows: ImportRow[]; missin
     const eagles = yn('eagles', 'Rowville Eagles player?')
     const rfa = yn('rfa', 'RFA player?')
     if (eagles || rfa) {
-      need('position', 'Position')
-      need('number', 'Shirt number')
+      if (!raw.number) warnings.push('No shirt number — they’re asked to pick one when they log in')
     } else info.push('Not an Eagles or RFA player — no shirt number needed (they pick one if they join a team or academy term)')
     const paidBefore = yn('paidBefore', 'Paid for 1-on-1s, camps or academy before?')
     const send2 = yn('sendParent2', 'Send messages to Parent 2?')
@@ -200,6 +199,12 @@ export function parsePlayerSheet(rows: unknown[][]): { rows: ImportRow[]; missin
     if (send2 && p2 && !email2) errors.push('Send messages to Parent 2? is Yes but Parent 2 has no email')
     if (!p2) info.push('No Parent 2 contact')
 
+    let playerLast = raw.playerLast ?? ''
+    if (!playerLast && raw.parent1Last) { playerLast = raw.parent1Last; info.push(`Player last name taken from Parent 1 (${raw.parent1Last})`) }
+    // Missing details the family adds when they set up their account (the player is saved then)
+    const pending = !dob || !playerLast
+    if (!raw.dob) warnings.push('No date of birth — the family adds it when they set up their account (the player is saved then)')
+    if (!playerLast) warnings.push('No player last name — the family adds it when they set up their account')
     const playerMobile = raw.playerMobile ? toMobile(cell('playerMobile')) : null
     if (raw.playerMobile && !playerMobile) warnings.push(`Player mobile “${raw.playerMobile}” isn’t an Australian mobile — left blank`)
     const emMobile = raw.emergencyMobile ? toMobile(cell('emergencyMobile')) : null
@@ -212,7 +217,8 @@ export function parsePlayerSheet(rows: unknown[][]): { rows: ImportRow[]; missin
       parent2: p2,
       suburb: raw.suburb ?? '',
       postcode: raw.postcode ?? '',
-      player: { first: raw.playerFirst ?? '', last: raw.playerLast ?? '', dob, birthYear: dob ? Number(dob.slice(0, 4)) : null, gender, mobile: playerMobile, email: (raw.playerEmail ?? '').toLowerCase() },
+      pending: pending && Boolean(raw.playerFirst),
+      player: { first: raw.playerFirst ?? '', last: playerLast, dob, birthYear: dob ? Number(dob.slice(0, 4)) : null, gender, mobile: playerMobile, email: (raw.playerEmail ?? '').toLowerCase() },
       eagles,
       team: raw.team ?? '',
       goalkeeper,
@@ -233,6 +239,8 @@ export function parsePlayerSheet(rows: unknown[][]): { rows: ImportRow[]; missin
   return { rows: out, missing }
 }
 
+/** In-file duplicates: name + date of birth, or (with no date of birth) the same family + name. */
+const dupKey = (r: ImportRow) => (r.player.dob ? playerKey(r) : `${r.parent1.email}|${r.player.first.trim().toLowerCase()}|${r.player.last.trim().toLowerCase()}|no-dob`)
 export const playerKey = (r: Pick<ImportRow, 'player'>) => `${r.player.first.trim().toLowerCase()}|${r.player.last.trim().toLowerCase()}|${r.player.dob}`
 
 /** What the server knows about the portal, for the checks that need it. */
@@ -258,15 +266,15 @@ export function checkRows(rows: ImportRow[], ctx: ImportContext) {
   const byNumber = new Map<string, ImportRow[]>()
   const namesByEmail = new Map<string, Set<string>>()
   for (const r of rows) {
-    if (r.player.dob) byKey.set(playerKey(r), [...(byKey.get(playerKey(r)) ?? []), r])
+    byKey.set(dupKey(r), [...(byKey.get(dupKey(r)) ?? []), r])
     if (r.player.birthYear && r.number) byNumber.set(`${r.player.birthYear}-${r.number}`, [...(byNumber.get(`${r.player.birthYear}-${r.number}`) ?? []), r])
     if (r.parent1.email) namesByEmail.set(r.parent1.email, new Set([...(namesByEmail.get(r.parent1.email) ?? []), `${r.parent1.first} ${r.parent1.last}`.trim().toLowerCase()]))
   }
   for (const r of rows) {
     if (r.player.dob && r.player.dob > ctx.today) r.errors.push('Date of birth is in the future')
-    if (r.player.dob && (byKey.get(playerKey(r))?.length ?? 0) > 1) r.errors.push(`Same player appears more than once in the file (lines ${byKey.get(playerKey(r))!.map((x) => x.line).join(', ')})`)
+    if (r.player.first && (byKey.get(dupKey(r))?.length ?? 0) > 1) r.errors.push(`Same player appears more than once in the file (lines ${byKey.get(dupKey(r))!.map((x) => x.line).join(', ')})`)
     if (r.eagles) {
-      if (!r.team) r.errors.push('Eagles player with no Eagles team')
+      if (!r.team) r.warnings.push('Eagles player with no team — added to the club; put them on a team later')
       else if (!ctx.teams.has(r.team.trim().toLowerCase())) r.errors.push(`Eagles team “${r.team}” doesn’t exist in the portal`)
     }
     // #1 is the shared goalkeeper top, not anyone's own number — no clash check, nothing saved
@@ -300,4 +308,18 @@ export function namesList(names: string[]) {
   const n = names.filter(Boolean)
   if (n.length <= 1) return n[0] ?? ''
   return `${n.slice(0, -1).join(', ')} and ${n.at(-1)}`
+}
+
+/** Pure: check what the family typed (date of birth dd/mm/yyyy or yyyy-mm-dd, last name). */
+export function checkPendingAnswer(a: { dob: string; last: string }, today: string): { dob: string; last: string } | string {
+  const last = a.last.trim()
+  const m = a.dob.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/) ?? a.dob.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+  if (!m) return 'Please enter a date of birth.'
+  const [y, mo, d] = m[0].includes('-') ? [m[1], m[2], m[3]] : [m[3], m[2].padStart(2, '0'), m[1].padStart(2, '0')]
+  const dob = `${y}-${mo}-${d}`
+  const t = new Date(`${dob}T12:00:00Z`)
+  if (Number.isNaN(t.getTime()) || t.toISOString().slice(0, 10) !== dob) return 'That date of birth isn’t a real date.'
+  if (dob > today || Number(y) < Number(today.slice(0, 4)) - 80) return 'Please check the date of birth.'
+  if (!last) return 'Please enter a last name.'
+  return { dob, last }
 }

@@ -66,11 +66,13 @@ export async function invite(fd: FormData) {
   const back = `/management/tournaments/${tid}?squad=${squad}`
   const me = await managementOrNull()
   if (!me) go(back, 'error', 'Management only.')
-  const ids = fd.getAll('player').map(Number).filter(Boolean)
-  if (!ids.length) go(back, 'error', 'Tick the players to invite.')
+  const keys = fd.getAll('player').map(String).filter(Boolean)
+  if (!keys.length) go(back, 'error', 'Tick the players to invite.')
   let msg = ''
   try {
-    const r = await invitePlayers(await payload(), squad, ids, me!)
+    const p = await payload()
+    const { resolveInvitees } = await import('@/tournaments/service')
+    const r = await invitePlayers(p, squad, await resolveInvitees(p, keys), me!)
     msg = `Invite sent to ${r.invited} famil${r.invited === 1 ? 'y' : 'ies'} (email + phone notification)${r.skipped ? ` · ${r.skipped} already invited` : ''}.`
   } catch (e) {
     if (!(e instanceof TournamentError)) throw e

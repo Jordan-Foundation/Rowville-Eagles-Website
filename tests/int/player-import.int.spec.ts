@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createHmac } from 'crypto'
-import { COLUMNS, checkRows, parsePlayerSheet, toDob, toMobile, toYesNo, type ImportContext } from '@/imports/players'
+import { COLUMNS, checkPendingAnswer, checkRows, parsePlayerSheet, toDob, toMobile, toYesNo, type ImportContext } from '@/imports/players'
 import { DEFAULT_COPY, fillText, followUpDue, nonGsmChars, numbersList, playerNames, smsSegments, toEmailHtml, toGsm } from '@/launch/render'
 import { verifySvix } from '@/launch/resend-webhook'
 import { localToUtc, localYmd } from '@/lib/time'
@@ -44,7 +44,7 @@ describe('reading the sheet', () => {
     expect(r.rows[0].parent1.email).toBe('kim.lee@example.com')
     expect(r.rows[0].parent1.mobile).toBe('+61412345678')
     expect(r.rows[0].player.dob).toBe('2015-04-03')
-    expect(parsePlayerSheet([head.filter((h) => !/Date of birth/.test(h)), []]).missing).toEqual(['Date of birth'])
+    expect(parsePlayerSheet([head.filter((h) => !/Player first name/.test(h)), []]).missing).toEqual(['Player first name'])
   })
   it('skips empty rows and ignores Birth year / Check', () => {
     const r = parsePlayerSheet([[...head, 'Birth year', 'Check'], [...row(base), 2015, ''], [], [...COLUMNS.map(() => ''), 2015, '']])
@@ -65,12 +65,37 @@ describe('checks', () => {
     expect(r.info.join()).toMatch(/no shirt number needed/)
     expect(parse({ ...base, eagles: 'No', team: '', position: '', number: '' })[0].errors).toEqual([])
   })
-  it('Eagles or RFA players still need a position and shirt number', () => {
-    expect(parse({ ...base, number: '' })[0].errors.join()).toMatch(/Shirt number is missing/)
-    expect(parse({ ...base, position: '' })[0].errors.join()).toMatch(/Position is missing/)
-    const rfa = parse({ ...base, eagles: '', team: '', rfa: 'Yes', position: '', number: '' })[0].errors.join()
-    expect(rfa).toMatch(/Position is missing/)
-    expect(rfa).toMatch(/Shirt number is missing/)
+  it('Eagles / RFA player with no shirt number, position or team → imports with warnings (they pick a number when they log in)', () => {
+    const r = parse({ ...base, number: '', position: '', team: '' })[0]
+    expect(r.errors).toEqual([])
+    expect(r.warnings.join()).toMatch(/No shirt number — they’re asked to pick one/)
+    expect(r.warnings.join()).toMatch(/no team/)
+    expect(parse({ ...base, eagles: '', team: '', rfa: 'Yes', position: '', number: '' })[0].errors).toEqual([])
+  })
+  it('no date of birth → waits for the family (not an error); last name falls back to Parent 1', () => {
+    const r = parse({ ...base, dob: '' })[0]
+    expect(r.errors).toEqual([])
+    expect(r.pending).toBe(true)
+    expect(r.warnings.join()).toMatch(/No date of birth/)
+    const noLast = parse({ ...base, playerLast: '' })[0]
+    expect(noLast.player.last).toBe('Lee')
+    expect(noLast.pending).toBe(false)
+    const neither = parse({ ...base, playerLast: '', parent1Last: '' })[0]
+    expect(neither.pending).toBe(true)
+    expect(neither.errors).toEqual([])
+    expect(parse({ ...base, playerFirst: '' })[0].errors.join()).toMatch(/Player first name is missing/)
+    expect(parse({ ...base, parent1Email: '' })[0].errors.join()).toMatch(/Parent 1 email is missing/)
+  })
+  it('two rows for the same child with no date of birth → duplicate error', () => {
+    expect(parse({ ...base, dob: '' }, { ...base, dob: '' })[1].errors.join()).toMatch(/more than once/)
+  })
+  it('family-entered details: real dates only, not in the future, last name needed', () => {
+    expect(checkPendingAnswer({ dob: '2016-02-29', last: 'Lee' }, '2026-12-01')).toEqual({ dob: '2016-02-29', last: 'Lee' })
+    expect(checkPendingAnswer({ dob: '3/4/2015', last: ' Lee ' }, '2026-12-01')).toEqual({ dob: '2015-04-03', last: 'Lee' })
+    expect(checkPendingAnswer({ dob: '2015-02-30', last: 'Lee' }, '2026-12-01')).toMatch(/real date/)
+    expect(checkPendingAnswer({ dob: '2027-01-01', last: 'Lee' }, '2026-12-01')).toMatch(/check/)
+    expect(checkPendingAnswer({ dob: '', last: 'Lee' }, '2026-12-01')).toMatch(/date of birth/)
+    expect(checkPendingAnswer({ dob: '2015-01-01', last: '' }, '2026-12-01')).toMatch(/last name/)
   })
   it('no Parent 1 name is a warning, not an error (no “different name” warning either)', () => {
     const r = checkRows(parsePlayerSheet([head, row({ ...base, parent1First: '', parent1Last: '' })]).rows, ctx({ accounts: new Map([['kim.lee@example.com', 'Kim Lee']]) }))[0]
@@ -101,7 +126,7 @@ describe('checks', () => {
     expect(same[0].errors).toEqual([])
   })
   it('missing / unknown team, bad email or mobile, future DOB, duplicate player', () => {
-    expect(parse({ ...base, team: '' })[0].errors.join()).toMatch(/no Eagles team/)
+    expect(parse({ ...base, team: '' })[0].warnings.join()).toMatch(/no team/)
     expect(parse({ ...base, team: 'U99 Purple' })[0].errors.join()).toMatch(/doesn’t exist/)
     expect(parse({ ...base, parent1Email: 'nope' })[0].errors.join()).toMatch(/valid email/)
     expect(parse({ ...base, parent1Mobile: '98765432' })[0].errors.join()).toMatch(/Australian mobile/)
@@ -124,6 +149,12 @@ describe('launch messages', () => {
     expect(playerNames(['Liam', 'Mia', 'Ava'])).toBe('Liam, Mia and Ava')
     expect(numbersList([{ name: 'Liam', number: 7, team: 'U10 Eagles Gold' }, { name: 'Mia', number: 12, team: null }])).toBe('Liam – #7 – U10 Eagles Gold\nMia – #12')
   })
+  it('RFA launch text: GSM-7, two segments or fewer with typical names', () => {
+    const filled = fillText(DEFAULT_COPY.launchSms, { parent_first_name: 'Katherine', player_names: 'Liam, Mia and Ava', short_link: 'https://www.rowvilleeagles.com.au/a/Ab3dE7x' }, { activated: false })
+    expect(nonGsmChars(filled)).toEqual([])
+    expect(smsSegments(filled).segments).toBeLessThanOrEqual(2)
+    expect(filled).toMatch(/^Rowville Foundation Academy \(formerly Foundation Football\)/)
+  })
   it('SMS templates are plain GSM-7 only', () => {
     expect(nonGsmChars(DEFAULT_COPY.launchSms)).toEqual([])
     expect(smsSegments(DEFAULT_COPY.launchSms).unicode).toBe(false)
@@ -143,7 +174,12 @@ describe('launch messages', () => {
     expect(html).toMatch(/<a href="https:\/\/x\/act"[^>]*>Open my account<\/a>/)
     expect(html).toMatch(/<ul/)
     expect(html).toMatch(/<ol/)
-    expect(html).toMatch(/<strong>What you can do in the portal<\/strong>/)
+    expect(html).toMatch(/<strong>Everything else for RFA players, in one place<\/strong>/)
+    expect(html).toMatch(/<strong>Foundation Football is now Rowville Foundation Academy \(RFA\)\.<\/strong>/)
+    // Book a 1-on-1 is the second button, before the feature list
+    const book = html.indexOf('Book a 1-on-1'), list = html.indexOf('Everything else for RFA players')
+    expect(book).toBeGreaterThan(html.indexOf('Open my account'))
+    expect(book).toBeLessThan(list)
   })
   it('follow-up is due at 6:30pm Melbourne, 7 days after the launch email', () => {
     const due = followUpDue('2026-11-23T08:00:00Z', 7, localToUtc, localYmd)

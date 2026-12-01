@@ -31,6 +31,18 @@ export async function createAccountFromInvite(_prev: ConsentFormState, fd: FormD
     return { error: check.reason === 'expired' ? 'This link has expired — use “Forgot password” on the login page to get a new one.' : 'This link is no longer valid. If you already created your account, log in instead.' }
   }
 
+  // Imported players with no date of birth / last name: the family adds them here
+  const { pendingPlayersFor, checkPendingAnswer, completePendingPlayers } = await import('@/imports/run')
+  const { readPendingAnswers } = await import('@/components/forms/PendingPlayerFields')
+  const waiting = await pendingPlayersFor(p, check.userId)
+  const answers = readPendingAnswers(fd)
+  const today = new Date().toISOString().slice(0, 10)
+  for (const x of waiting) {
+    const a = answers.find((y) => y.key === x.key)
+    const r = checkPendingAnswer({ dob: a?.dob ?? '', last: a?.last || x.last }, today)
+    if (typeof r === 'string') return { error: `${x.first}: ${r}` }
+  }
+
   // Imported families may have no mobile on file — ask for it here
   if (!mobile) {
     const current = await p.findByID({ collection: 'users', id: check.userId, depth: 0, overrideAccess: true })
@@ -50,6 +62,7 @@ export async function createAccountFromInvite(_prev: ConsentFormState, fd: FormD
     },
   })
   await recordSignupConsent(p, user, { marketingOptIn: fd.get('marketingOptIn') === 'on' }, await requestMeta())
+  if (waiting.length) await completePendingPlayers(p, user.id, answers).catch((e) => p.logger.error({ err: e, msg: 'Saving imported players’ details failed' }))
   await consumeInvite(p, check.invite.id)
   await linkGuestRecords(p, user)
   try {

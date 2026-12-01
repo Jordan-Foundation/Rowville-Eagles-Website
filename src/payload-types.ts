@@ -602,6 +602,18 @@ export interface User {
     suburb?: string | null;
     postcode?: string | null;
     getsMessages?: boolean | null;
+    /**
+     * Imported without a date of birth or last name. The family adds them when they set up their account (or from their account page), and the player is saved then.
+     */
+    pendingPlayers?:
+      | {
+          [k: string]: unknown;
+        }
+      | unknown[]
+      | string
+      | number
+      | boolean
+      | null;
   };
   launch?: {
     emailAt?: string | null;
@@ -6737,6 +6749,7 @@ export interface UsersSelect<T extends boolean = true> {
         suburb?: T;
         postcode?: T;
         getsMessages?: T;
+        pendingPlayers?: T;
       };
   launch?:
     | T

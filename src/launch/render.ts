@@ -38,12 +38,17 @@ const inline = (s: string) =>
     .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:inherit">$1</a>')
 
 export const BUTTON_STYLE = 'display:inline-block;background:#1e3a8a;color:#ffffff;font:bold 15px Arial,sans-serif;text-decoration:none;padding:14px 26px;border-radius:999px'
+/** RFA (dark email): white square buttons, as on the academy website */
+export const ACADEMY_BUTTON_STYLE = 'display:inline-block;background:#ffffff;color:#000000;font:bold 13px Arial,sans-serif;text-decoration:none;padding:14px 26px;border-radius:0;text-transform:uppercase;letter-spacing:2px'
 
 /** Filled template text → email HTML (paragraphs, lists, buttons). Lines in a block are grouped into runs. */
-export function toEmailHtml(text: string) {
+export function toEmailHtml(text: string, theme: 'club' | 'academy' = 'club') {
+  // Every block carries its own colour: the email layout's wrapper paragraph doesn't reach nested blocks
+  const ink = theme === 'academy' ? 'color:#e4e5e8;font:15px/1.6 Arial,Helvetica,sans-serif;' : ''
+  const btnStyle = theme === 'academy' ? ACADEMY_BUTTON_STYLE : BUTTON_STYLE
   const button = (l: string) => {
     const b = l.trim().match(/^\[\[(.+?)\|(.+?)\]\]$/)
-    return b ? `<p style="margin:20px 0"><a href="${esc(b[2].trim())}" style="${BUTTON_STYLE}">${esc(b[1].trim())}</a></p>` : null
+    return b ? `<p style="margin:20px 0"><a href="${esc(b[2].trim())}" style="${btnStyle}">${esc(b[1].trim())}</a></p>` : null
   }
   const kindOf = (l: string) => (/^\s*-\s+/.test(l) ? 'ul' : /^\s*\d+\.\s+/.test(l) ? 'ol' : button(l) ? 'btn' : 'p')
   const out: string[] = []
@@ -55,9 +60,9 @@ export function toEmailHtml(text: string) {
       const run: string[] = []
       while (i < lines.length && kindOf(lines[i]) === k && (k !== 'btn' || run.length === 0)) run.push(lines[i++])
       if (k === 'btn') out.push(button(run[0])!)
-      else if (k === 'ul') out.push(`<ul style="margin:0 0 16px;padding-left:20px">${run.map((l) => `<li style="margin:4px 0">${inline(l.replace(/^\s*-\s+/, ''))}</li>`).join('')}</ul>`)
-      else if (k === 'ol') out.push(`<ol style="margin:0 0 16px;padding-left:20px">${run.map((l) => `<li style="margin:4px 0">${inline(l.replace(/^\s*\d+\.\s+/, ''))}</li>`).join('')}</ol>`)
-      else out.push(`<p style="margin:0 0 ${i < lines.length ? 6 : 16}px">${run.map(inline).join('<br>')}</p>`)
+      else if (k === 'ul') out.push(`<ul style="${ink}margin:0 0 16px;padding-left:20px">${run.map((l) => `<li style="${ink}margin:4px 0">${inline(l.replace(/^\s*-\s+/, ''))}</li>`).join('')}</ul>`)
+      else if (k === 'ol') out.push(`<ol style="${ink}margin:0 0 16px;padding-left:20px">${run.map((l) => `<li style="${ink}margin:4px 0">${inline(l.replace(/^\s*\d+\.\s+/, ''))}</li>`).join('')}</ol>`)
+      else out.push(`<p style="${ink}margin:0 0 ${i < lines.length ? 6 : 16}px">${run.map(inline).join('<br>')}</p>`)
     }
   }
   return out.join('\n')
@@ -116,6 +121,88 @@ export function followUpDue(fromIso: string, days: number, toUtc: (ymd: string, 
 // ── Default copy (Management can edit all of it) ─────────────────────────────
 
 export const DEFAULT_COPY = {
+  launchSubject: 'Welcome to the new Rowville Foundation Academy portal, {{parent_first_name}}',
+  launchBody: `Hi {{parent_first_name}},
+
+**Foundation Football is now Rowville Foundation Academy (RFA).** Same coaches, same sessions and the same people – with a new name, a new website and a new player portal. We've already set everything up for {{player_names}}, so there's nothing to fill in.
+
+[[Open my account|{{activation_link}}]]
+
+Tap the button, choose a password, and you're in. This link is just for you and works for 14 days.
+
+**Book a 1-on-1 in under a minute**
+Choose your coach, pick a time that suits and pay by card – a single session or a full term. You'll get a confirmation straight away and a reminder before every session.
+
+[[Book a 1-on-1|{{book_link}}]]
+
+**When 1-on-1s run:** {{one_on_one_hours}}
+
+**Everything else for RFA players, in one place**
+- **Academy terms** – register for training nights and see your schedule for the term
+- **Holiday camps** – book a single day or the whole camp
+- **Progress from your coach** – player reports and development updates
+- **Easy changes** – cancel 24 hours or more before a session and get it back as a session credit
+- **Instant updates** – a notification if a session is moved or cancelled
+- **One login for the whole family** – all your kids in the one account
+
+Playing for the Rowville Eagles too? Your team page, fixtures and notices are in the same login.
+
+{{player_numbers_list}}
+
+**Add it to your phone as an app (30 seconds)**
+
+*iPhone*
+1. Open the link above in **Safari**
+2. Tap the **Share** button (the square with the arrow)
+3. Scroll down and tap **Add to Home Screen**, then **Add**
+4. Open the new icon on your home screen and tap **Allow** when it asks about notifications
+
+*Android*
+1. Open the link above in **Chrome**
+2. Tap the **⋮** menu (top right)
+3. Tap **Install app** or **Add to Home screen**
+4. Open the app and tap **Allow** for notifications
+
+On iPhone, notifications only work once it's on your home screen, so it's worth the 30 seconds.
+
+Questions? Just reply to this email or call/text us on {{club_phone}}.
+
+See you at training,
+Jordan, Lachlan and the Rowville Foundation Academy team`,
+  launchSms: "Rowville Foundation Academy (formerly Foundation Football): Hi {{parent_first_name}}, our new portal is live and {{player_names}} is already set up. Open your account and book 1-on-1s: {{short_link}} Reply STOP to opt out",
+  followUpSubject: 'Book your 1-on-1s in the RFA app',
+  followUpBody: `Hi {{parent_first_name}},
+
+{{#not_activated}}**You haven't opened your account yet** – it takes a minute and everything is already set up.
+
+[[Open my account|{{activation_link}}]]
+
+{{/not_activated}}Now that the Rowville Foundation Academy portal is up and running, all 1-on-1 sessions are booked and paid for in the app from here on.
+
+**How to book**
+1. Open the app and tap **Book a 1-on-1**
+2. Choose your coach
+3. Pick a single session or a full term
+4. Choose a time that suits
+5. Pay securely by card – you'll get a confirmation straight away and a reminder before each session
+
+**When sessions run**
+{{one_on_one_hours}}
+
+Popular times go quickly, so it's worth booking early – especially for a full term.
+
+[[Book a 1-on-1|{{book_link}}]]
+
+Any 1-on-1s you've already arranged with your coach go ahead as planned. Need to cancel? Do it 24 hours or more before the session and you'll get it back as a session credit or refund – cancellations inside 24 hours can't be refunded.
+
+Any questions, reply here or call/text {{club_phone}}.
+
+Cheers,
+Jordan, Lachlan and the Rowville Foundation Academy team`,
+} as const
+
+/** The first launch wording (Rowville Eagles) — saved copy identical to this is treated as unedited and replaced by DEFAULT_COPY. */
+export const LEGACY_COPY = {
   launchSubject: 'Your new Rowville Eagles portal is ready, {{parent_first_name}}',
   launchBody: `Hi {{parent_first_name}},
 

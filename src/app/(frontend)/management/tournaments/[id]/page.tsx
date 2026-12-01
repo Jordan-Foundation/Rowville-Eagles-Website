@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation'
 import { requireManagement } from '@/lib/management'
 import { payload, formatDate } from '@/lib/payload'
 import { birthYearOf, groupLabel } from '@/lib/age-groups'
-import { openPlaces, rfaPlayers, squadCounts, squadLimit } from '@/tournaments/service'
+import { openPlaces, squadCounts, squadLimit, tournamentPlayers } from '@/tournaments/service'
 import type { TournamentSquad } from '@/payload-types'
 import { addSquad, invite, updateTournament, withdrawInvite } from '../actions'
 import { TournamentFields } from '../Fields'
@@ -16,7 +16,7 @@ const input = 'min-h-10 border border-line bg-surface px-2 text-sm'
 const btn = 'min-h-10 bg-white px-4 text-xs font-semibold uppercase tracking-[0.12em] text-black'
 const LABEL: Record<string, string> = { invited: 'No response yet', accepted: 'Accepted — fee unpaid', paid: 'Confirmed', declined: 'Declined', expired: 'Expired', withdrawn: 'Withdrawn' }
 
-export default async function TournamentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ squad?: string; years?: string; q?: string; done?: string; error?: string }> }) {
+export default async function TournamentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ squad?: string; years?: string; q?: string; who?: string; done?: string; error?: string }> }) {
   const { id } = await params
   await requireManagement(`/management/tournaments/${id}`)
   const sp = await searchParams
@@ -31,7 +31,8 @@ export default async function TournamentPage({ params, searchParams }: { params:
   const inSquad = (s: TournamentSquad) => invites.filter((i) => (typeof i.squad === 'object' ? i.squad.id : i.squad) === s.id)
   const years = sp.years !== undefined ? sp.years.split(/[\s,]+/).map(Number).filter(Boolean) : ((active?.birthYears ?? []) as number[])
   const invitedIds = new Set(invites.map((i) => (typeof i.participant === 'object' ? i.participant.id : i.participant)))
-  const players = active ? (await rfaPlayers(p, { birthYears: years, q: sp.q })).filter((k) => !inSquad(active).some((i) => (typeof i.participant === 'object' ? i.participant.id : i.participant) === k.id)) : []
+  const who = sp.who === 'rfa' || sp.who === 'eagles' || sp.who === 'trials' ? sp.who : 'all'
+  const players = active ? (await tournamentPlayers(p, { birthYears: years, q: sp.q, who })).filter((k) => !k.participantId || !inSquad(active).some((i) => (typeof i.participant === 'object' ? i.participant.id : i.participant) === k.participantId)) : []
   return (
     <div className="max-w-5xl space-y-10 pb-16">
       <header>
@@ -90,11 +91,12 @@ export default async function TournamentPage({ params, searchParams }: { params:
             </div>
 
             <div className="border border-line p-4">
-              <h3 className="font-semibold">Invite RFA players <span className="text-sm font-normal text-muted">· {room} place{room === 1 ? '' : 's'} left to invite{list.some((i) => i.status === 'declined' || i.status === 'expired') ? ' (declined and expired places are free again)' : ''}</span></h3>
+              <h3 className="font-semibold">Invite players <span className="text-sm font-normal text-muted">· {room} place{room === 1 ? '' : 's'} left to invite{list.some((i) => i.status === 'declined' || i.status === 'expired') ? ' (declined and expired places are free again)' : ''}</span></h3>
               <form className="mt-3 flex flex-wrap items-end gap-2" aria-label="Filter players">
                 <input type="hidden" name="squad" value={active.id} />
                 <label className="grid gap-1 text-xs text-muted">Years of birth<input name="years" defaultValue={years.join(', ')} placeholder="any" className={`${input} w-36`} /></label>
                 <label className="grid gap-1 text-xs text-muted">Name<input name="q" defaultValue={sp.q ?? ''} className={input} /></label>
+                <label className="grid gap-1 text-xs text-muted">Players<select name="who" defaultValue={who} className={input}><option value="all">All players</option><option value="rfa">RFA players only</option><option value="eagles">Rowville Eagles players only</option><option value="trials">Eagles trial players only</option></select></label>
                 <button className="min-h-10 border border-line px-4 text-xs font-semibold uppercase tracking-[0.12em]">Filter</button>
               </form>
               <form action={invite} className="mt-4 space-y-3" aria-label="Invite players">
@@ -105,11 +107,11 @@ export default async function TournamentPage({ params, searchParams }: { params:
                     {players.map((k) => {
                       const by = birthYearOf(k.dateOfBirth)
                       return (
-                        <li key={k.id}><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="player" value={k.id} aria-label={`Invite ${k.firstName} ${k.lastName}`} /> {k.firstName} {k.lastName} <span className="text-xs text-muted">{by ? `${by} · ${groupLabel(by)}` : ''}{invitedIds.has(k.id) ? ' · in another squad' : ''}</span></label></li>
+                        <li key={k.key} data-invitable={k.key}><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="player" value={k.key} aria-label={`Invite ${k.firstName} ${k.lastName}`} /> {k.firstName} {k.lastName} <span className="text-xs text-muted">{by ? `${by} · ${groupLabel(by)}` : ''}{k.rfa ? ' · RFA' : ''}{k.eagles ? ' · Eagles' : ''}{k.trial ? ' · Trial' : ''}{k.participantId && invitedIds.has(k.participantId) ? ' · in another squad' : ''}</span></label></li>
                       )
                     })}
                   </ul>
-                ) : <p className="text-sm text-muted">No RFA players match.</p>}
+                ) : <p className="text-sm text-muted">No players match.</p>}
                 <button className={btn} disabled={!players.length || !room}>Invite ticked players</button>
               </form>
             </div>

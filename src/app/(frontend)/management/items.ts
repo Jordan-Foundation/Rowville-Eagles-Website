@@ -33,7 +33,7 @@ export const managementItems: DashItem[] = [
   { key: 'terms', href: '/management/academy/terms', label: 'Academy setup', icon: 'grid', hint: 'Terms, training times, groups' },
   { key: 'camps', href: '/management/camps', label: 'Holiday camps', icon: 'users', hint: 'Groups & coaches' },
   { key: 'selections', href: '/management/selections/trialists?program=eagles', label: 'Eagles selections', icon: 'flag', hint: 'Trialists, selected players, teams' },
-  { key: 'squads', href: '/management/tournaments', label: 'Tournament squads', icon: 'flag', hint: 'Invite RFA players to tournament squads' },
+  { key: 'squads', href: '/management/tournaments', label: 'Tournament squads', icon: 'flag', hint: 'Invite players to tournament squads' },
   { key: 'tournaments', href: '/management/selections/trialists?program=rfa', label: 'Tournament teams', icon: 'flag', hint: 'RFA tournament trialists & teams' },
   { key: 'teams', href: '/management/teams', label: 'Teams', icon: 'users' },
   { key: 'messages', href: '/management/messages', label: 'Messages', icon: 'chat' },
