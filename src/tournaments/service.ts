@@ -324,11 +324,13 @@ export async function joinSquad(p: Payload, token: string, participantId: number
     const acct = await accountLink(p, u)
     const first = kid.firstName
     const paid = r.status === 'paid'
+    const teamId = (await p.findByID({ ...q, collection: 'tournament-squads', id: s.id, depth: 0 })).team
+    const teamSlug = teamId ? (await p.findByID({ ...q, collection: 'teams', id: rel(teamId)!, depth: 0, disableErrors: true }))?.slug : null
     await sendEmail(p, {
       to: u.email,
       subject: paid ? `${first}’s place in ${s.name} is confirmed — ${t.name}` : `${first} has joined ${s.name} — pay to confirm`,
       html: emailLayout('academy', [
-        { heading: paid ? `${first} is in ${s.name}` : `${first} has joined ${s.name}`, intro: paid ? `Thanks for joining from the squad link — ${first}’s place at <strong>${t.name}</strong> is confirmed.` : `Thanks for joining from the squad link. ${first}’s place at <strong>${t.name}</strong> is confirmed once the $${(t.fee ?? 0).toFixed(2)} fee is paid.`, rows: detailRows(t, s), ...(r.payUrl ? { cta: { label: `Pay $${(t.fee ?? 0).toFixed(2)}`, href: `${siteUrl()}${r.payUrl}` } } : {}) },
+        { ...(paid && teamSlug ? { after: `<a href="${siteUrl()}/teams/${teamSlug}">Open the team page</a> — notices, fixtures and Team Chat from the coach.` } : {}), heading: paid ? `${first} is in ${s.name}` : `${first} has joined ${s.name}`, intro: paid ? `Thanks for joining from the squad link — ${first}’s place at <strong>${t.name}</strong> is confirmed.` : `Thanks for joining from the squad link. ${first}’s place at <strong>${t.name}</strong> is confirmed once the $${(t.fee ?? 0).toFixed(2)} fee is paid.`, rows: detailRows(t, s), ...(r.payUrl ? { cta: { label: `Pay $${(t.fee ?? 0).toFixed(2)}`, href: `${siteUrl()}${r.payUrl}` } } : {}) },
         ...(u.activated ? [] : [{ heading: 'Your family account', intro: 'Set up your account to see the tournament details, your payments and your player in one place.', cta: acct }]),
       ]),
       sender: 'academy',
@@ -343,4 +345,65 @@ export async function joinSquad(p: Payload, token: string, participantId: number
     else await p.update({ ...q, collection: 'tournament-invites', id: inv.id, data: { status: mine.status } }).catch(() => null)
     throw e
   }
+}
+
+// ── Team pages (one per squad, like the Eagles team pages) ─────────────────────────────────────
+
+const slugify = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80)
+
+/** The squad's team page (created the first time): tournament look, notices, fixtures, tournament info and Team Chat. */
+export async function ensureTournamentTeam(p: Payload, squadId: number): Promise<number> {
+  const s = (await p.findByID({ ...q, collection: 'tournament-squads', id: squadId, depth: 0 })) as TournamentSquad
+  const t = (await p.findByID({ ...q, collection: 'rfa-tournaments', id: rel(s.tournament)!, depth: 0 })) as RfaTournament
+  const coaches = (s.coaches ?? []).map((c) => rel(c)!).filter(Boolean)
+  const info = {
+    dates: dateRange(t),
+    venues: t.venue ?? undefined,
+    schedule: t.arrivalTime ?? undefined,
+    whatToBring: t.whatToBring ?? undefined,
+    costs: t.fee ? `$${t.fee.toFixed(2)} (paid when you accepted)` : undefined,
+  }
+  const ageGroup = (s.birthYears ?? []).filter(Boolean).map((y) => `${y}s`).join(' / ') || undefined
+  if (s.team) {
+    await p.update({ ...q, collection: 'teams', id: rel(s.team)!, data: { name: s.name, event: t.name, coaches, ageGroup, info } })
+    return rel(s.team)!
+  }
+  const base = slugify(`${t.name}-${s.name}`) || `squad-${s.id}`
+  let slug = base
+  for (let i = 2; (await p.count({ ...q, collection: 'teams', where: { slug: { equals: slug } } })).totalDocs > 0; i++) slug = `${base}-${i}`
+  const team = await p.create({ ...q, collection: 'teams', data: { type: 'tournament', name: s.name, slug, event: t.name, season: Number(t.startDate.slice(0, 4)), brand: 'academy', ageGroup, coaches, sections: { info: true, notices: true, fixtures: true, training: false, forum: true }, info } })
+  await p.update({ ...q, collection: 'tournament-squads', id: s.id, data: { team: team.id } })
+  return team.id
+}
+
+/** A confirmed place → the player is on the squad's team page; withdrawn / declined after confirming → taken off it. */
+export async function syncInviteTeam(p: Payload, inv: Pick<TournamentInvite, 'id' | 'status' | 'squad' | 'participant' | 'account'>) {
+  const participant = rel(inv.participant)
+  const account = rel(inv.account)
+  if (!participant || !account) return
+  const team = await ensureTournamentTeam(p, rel(inv.squad)!)
+  if (inv.status === 'paid') {
+    const { addMember } = await import('../teams/service')
+    await addMember(p, { team, participant, account, source: 'registration' })
+  } else {
+    const { docs } = await p.find({ ...q, collection: 'team-members', where: { team: { equals: team }, participant: { equals: participant } }, limit: 1, depth: 0, pagination: false })
+    if (docs[0]?.active) await p.update({ ...q, collection: 'team-members', id: docs[0].id, data: { active: false } })
+  }
+}
+
+/** Daily: every confirmed place is on its team page, and team pages are archived a week after the tournament. */
+export async function sweepTournamentTeams(p: Payload, now = new Date()) {
+  const { docs: paid } = await p.find({ ...q, collection: 'tournament-invites', where: { status: { equals: 'paid' } }, limit: 5000, depth: 0, pagination: false })
+  for (const inv of paid) await syncInviteTeam(p, inv).catch((e) => p.logger.error({ err: e, msg: `Tournament team sync ${inv.id} failed` }))
+  const { docs: squads } = await p.find({ ...q, collection: 'tournament-squads', where: { team: { exists: true } }, limit: 2000, depth: 1, pagination: false })
+  let archived = 0
+  for (const s of squads) {
+    const t = s.tournament as RfaTournament
+    const end = new Date(t.endDate ?? t.startDate).getTime()
+    if (now.getTime() > end + 7 * 86_400_000) {
+      const team = await p.findByID({ ...q, collection: 'teams', id: rel(s.team)!, depth: 0, disableErrors: true })
+      if (team && !team.archived) { await p.update({ ...q, collection: 'teams', id: team.id, data: { archived: true } }); archived++ }
+    }
+  }
+  return { synced: paid.length, archived }
 }

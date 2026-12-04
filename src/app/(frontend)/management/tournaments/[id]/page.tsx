@@ -32,6 +32,8 @@ export default async function TournamentPage({ params, searchParams }: { params:
   const inSquad = (s: TournamentSquad) => invites.filter((i) => (typeof i.squad === 'object' ? i.squad.id : i.squad) === s.id)
   const years = sp.years !== undefined ? sp.years.split(/[\s,]+/).map(Number).filter(Boolean) : ((active?.birthYears ?? []) as number[])
   const invitedIds = new Set(invites.map((i) => (typeof i.participant === 'object' ? i.participant.id : i.participant)))
+  const { docs: coachUsers } = await p.find({ collection: 'users', where: { roles: { in: ['coach', 'admin', 'committee'] } }, sort: 'firstName', limit: 300, depth: 0, overrideAccess: true, pagination: false, select: { firstName: true, lastName: true, email: true } })
+  const teamSlug = active?.team ? (await p.findByID({ collection: 'teams', id: typeof active.team === 'object' ? active.team.id : active.team, depth: 0, overrideAccess: true, disableErrors: true }))?.slug ?? null : null
   const who = sp.who === 'rfa' || sp.who === 'eagles' || sp.who === 'trials' ? sp.who : 'all'
   const players = active ? (await tournamentPlayers(p, { birthYears: years, q: sp.q, who })).filter((k) => !k.participantId || !inSquad(active).some((i) => (typeof i.participant === 'object' ? i.participant.id : i.participant) === k.participantId)) : []
   return (
@@ -85,8 +87,14 @@ export default async function TournamentPage({ params, searchParams }: { params:
                   <label className="grid gap-1 text-xs text-muted">Years of birth<input name="birthYears" defaultValue={(active.birthYears ?? []).join(', ')} placeholder="any" className={`${input} w-32`} /></label>
                   <label className="grid gap-1 text-xs text-muted">Players (blank = {t.squadSize})<input name="limit" type="number" min={1} max={40} defaultValue={active.limit ?? ''} className={`${input} w-28`} /></label>
                 </div>
+                <label className="grid gap-1 text-xs text-muted">Coaches (team page: notices, fixtures, Team Chat) — hold Ctrl/⌘ to pick more than one
+                  <select name="coaches" multiple size={5} defaultValue={(active.coaches ?? []).map((c) => String(typeof c === 'object' ? c.id : c))} className={`${input} h-auto py-1`}>
+                    {coachUsers.map((c) => <option key={c.id} value={c.id}>{[c.firstName, c.lastName].filter(Boolean).join(' ') || c.email}</option>)}
+                  </select>
+                </label>
                 <div className="flex flex-wrap items-center gap-4">
                   <button className="min-h-10 border border-line px-4 text-xs font-semibold uppercase tracking-[0.12em]">Save squad</button>
+                  {teamSlug ? <Link href={`/teams/${teamSlug}`} className="text-sm underline" data-team-page>Open the team page →</Link> : <span className="text-xs text-muted">The team page is created when you save the squad or the first place is confirmed.</span>}
                 </div>
               </form>
               <div className="space-y-3 border border-line p-4" data-join-link={active.joinOpen ? 'on' : 'off'}>

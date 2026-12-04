@@ -24,6 +24,7 @@ export default async function InvitePage({ params, searchParams }: { params: Pro
   const found = await inviteByToken(await payload(), token)
   if (!found) notFound()
   const { inv, t, s } = found
+  const teamSlug = s.team ? (await (await payload()).findByID({ collection: 'teams', id: typeof s.team === 'object' ? s.team.id : s.team, depth: 0, overrideAccess: true, disableErrors: true }))?.slug ?? null : null
   const first = (inv.playerName ?? '').split(' ')[0]
   const open = inv.status === 'invited' && new Date(t.rsvpDeadline) > new Date()
   const rows: [string, string | null | undefined][] = [
@@ -45,6 +46,7 @@ export default async function InvitePage({ params, searchParams }: { params: Pro
         {sp.error && <p role="alert" className="mt-6 border border-red-500/60 p-4 text-sm">{sp.error}</p>}
         {sp.done === 'declined' && <p role="status" className="mt-6 border border-line p-4 text-sm">Thanks for letting us know — {first} won’t be in the squad this time.</p>}
         {sp.done === 'paid' && <p role="status" className="mt-6 border border-emerald-500/60 p-4 text-sm">You’re in! {first}’s place is confirmed — it’s on your account’s home page.</p>}
+        {inv.status === 'paid' && teamSlug && <p className="mt-4 text-sm"><Link href={`/teams/${teamSlug}`} className="font-semibold underline" data-team-link>Open the {s.name} team page →</Link> <span className="text-muted">Notices, fixtures and Team Chat (log in to see it).</span></p>}
         <p className="mt-6 text-sm" data-invite-status={inv.status}><span className="text-muted">Status:</span> <strong>{STATUS[inv.status] ?? inv.status}</strong></p>
         <dl className="mt-4 divide-y divide-line border border-line text-sm">
           {rows.filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex justify-between gap-4 px-4 py-2.5"><dt className="text-muted">{k}</dt><dd className="text-right font-semibold">{v}</dd></div>)}

@@ -106,6 +106,7 @@ import * as migration_20261129_204557_financial_assistance from './20261129_2045
 import * as migration_20261130_021631_outcome_booklet from './20261130_021631_outcome_booklet';
 import * as migration_20261201_064427_import_pending_players from './20261201_064427_import_pending_players';
 import * as migration_20261204_053544_tournament_join_link from './20261204_053544_tournament_join_link';
+import * as migration_20261204_061108_tournament_team_pages from './20261204_061108_tournament_team_pages';
 
 export const migrations = [
   {
@@ -646,6 +647,11 @@ export const migrations = [
   {
     up: migration_20261204_053544_tournament_join_link.up,
     down: migration_20261204_053544_tournament_join_link.down,
-    name: '20261204_053544_tournament_join_link'
+    name: '20261204_053544_tournament_join_link',
+  },
+  {
+    up: migration_20261204_061108_tournament_team_pages.up,
+    down: migration_20261204_061108_tournament_team_pages.down,
+    name: '20261204_061108_tournament_team_pages'
   },
 ];

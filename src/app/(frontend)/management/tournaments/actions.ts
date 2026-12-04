@@ -106,7 +106,11 @@ export async function updateSquad(fd: FormData) {
   const { totalDocs: taken } = await p.count({ collection: 'tournament-invites', where: { squad: { equals: id }, status: { in: ['accepted', 'paid'] } }, overrideAccess: true })
   const size = limit ?? t.squadSize ?? 10
   if (size < taken) go(back, 'error', `${taken} players have already accepted — the squad size can’t be less than ${taken}. Withdraw a player first.`)
-  await p.update({ collection: 'tournament-squads', id, overrideAccess: true, data: { name, birthYears: years, limit: limit || null } })
+  const coaches = fd.getAll('coaches').map(Number).filter(Boolean)
+  await p.update({ collection: 'tournament-squads', id, overrideAccess: true, data: { name, birthYears: years, limit: limit || null, coaches } })
+  // Keep the squad's team page in step (name, coaches, tournament info) — created the first time
+  const { ensureTournamentTeam } = await import('@/tournaments/service')
+  await ensureTournamentTeam(p, id)
   revalidatePath(`/management/tournaments/${tid}`)
   go(back, 'done', `${name} saved.`)
 }

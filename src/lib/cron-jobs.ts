@@ -38,6 +38,7 @@ export const cronJobs: Record<string, Record<string, Job>> = {
     invoiceReminders: (payload) => sweepInvoiceReminders(payload),
     yearlySetup: (payload) => yearlyReminder(payload),
     teamMembers: (payload) => syncTeamMembers(payload),
+    tournamentTeams: async (payload) => (await import('../tournaments/service')).sweepTournamentTeams(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
     selectionPaymentReminders: (payload) => runSelectionReminders(payload),
     availabilityReminders: (payload) => sendAvailabilityReminders(payload),
     reportReminders: (payload) => sendReportReminders(payload),
