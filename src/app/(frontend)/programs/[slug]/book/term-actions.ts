@@ -87,7 +87,7 @@ export async function bookTerm(_prev: TermState, fd: FormData): Promise<TermStat
   const perTerm = isPerTerm(program)
   const openAny = slotChoice(slots, birthYear, taken, (s) => termQuote(s, program, program).bookable).slots
   const twoNights = perTerm ? openAny.length >= 2 : program.type === 'academy-term' && str(fd, 'nights') === '2' && program.twoNightPricePerSession != null
-  const open = slotChoice(slots, birthYear, taken, (s) => termQuote(s, program, nightRate(program, twoNights ? 2 : 1)).bookable).slots
+  const open = slotChoice(slots, birthYear, taken, (s) => termQuote(s, program, nightRate(program, twoNights ? 2 : 1, s)).bookable).slots
   let picked: typeof open
   if (twoNights) {
     const want = fd.getAll('slots').map(Number)

@@ -74,6 +74,14 @@ export const AcademyRegistrations: CollectionConfig = {
       ],
     },
     {
+      type: 'row',
+      fields: [
+        { name: 'pricePerSession', label: 'Price per session when booked (AUD)', type: 'number', admin: { readOnly: true, description: 'Kept as booked — later price changes don’t change it' } },
+        { name: 'sessionCount', label: 'Sessions paid for', type: 'number', admin: { readOnly: true } },
+        { name: 'ageGroup', label: 'Age group when booked', type: 'text', admin: { readOnly: true } },
+      ],
+    },
+    {
       name: 'moves',
       type: 'array',
       admin: { readOnly: true },

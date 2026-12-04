@@ -107,6 +107,7 @@ import * as migration_20261130_021631_outcome_booklet from './20261130_021631_ou
 import * as migration_20261201_064427_import_pending_players from './20261201_064427_import_pending_players';
 import * as migration_20261204_053544_tournament_join_link from './20261204_053544_tournament_join_link';
 import * as migration_20261204_061108_tournament_team_pages from './20261204_061108_tournament_team_pages';
+import * as migration_20261204_110635_academy_age_groups from './20261204_110635_academy_age_groups';
 
 export const migrations = [
   {
@@ -652,6 +653,11 @@ export const migrations = [
   {
     up: migration_20261204_061108_tournament_team_pages.up,
     down: migration_20261204_061108_tournament_team_pages.down,
-    name: '20261204_061108_tournament_team_pages'
+    name: '20261204_061108_tournament_team_pages',
+  },
+  {
+    up: migration_20261204_110635_academy_age_groups.up,
+    down: migration_20261204_110635_academy_age_groups.down,
+    name: '20261204_110635_academy_age_groups'
   },
 ];

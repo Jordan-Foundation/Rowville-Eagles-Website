@@ -1,3 +1,4 @@
+import { APIError } from 'payload'
 import type { CollectionConfig } from 'payload'
 import { refreshAfterChange, refreshAfterDelete } from '../../../lib/revalidate'
 import { isStaff } from '../../../access'
@@ -46,9 +47,15 @@ export const AcademyTermSlots: CollectionConfig = {
           const { toddlerYears } = await import('../toddler')
           data.birthYears = toddlerYears(program.startDate ?? new Date())
         }
+        // Linked to one of the term's age groups: its years of birth come from the group, and the finish
+        // time is whatever Management set (the group's length is worked out from its times)
+        const groupKey = (data.ageGroup ?? originalDoc?.ageGroup) as string | null | undefined
+        const group = groupKey ? (program?.ageGroups ?? []).find((g) => g.key === groupKey) : null
+        if (groupKey && program && !group) throw new APIError(`There’s no age group “${groupKey}” in ${program.title}.`, 400, undefined, true)
+        if (group) data.birthYears = (group.birthYears ?? []).map(Number)
         // Session length by age group (Management setting, e.g. U7 = 60 minutes)
         const touched = !originalDoc || 'startTime' in data || 'birthYears' in data
-        if (!toddler && touched && !(req.context as { skipLengthRule?: boolean })?.skipLengthRule) {
+        if (!toddler && !group && touched && !(req.context as { skipLengthRule?: boolean })?.skipLengthRule) {
           const { lengthRules, lengthFor, addMinutes } = await import('../../session-lengths')
           const start = (data.startTime ?? originalDoc?.startTime) as string | undefined
           const year = program?.startDate ? Number(String(program.startDate).slice(0, 4)) : new Date().getFullYear()
@@ -88,6 +95,7 @@ export const AcademyTermSlots: CollectionConfig = {
     {
       type: 'row',
       fields: [
+        { name: 'ageGroup', label: 'Age group', type: 'text', index: true, admin: { description: 'The term’s age group (its key, e.g. u7). Years of birth then come from the group.' } },
         { name: 'birthYears', label: 'Years of birth', type: 'number', hasMany: true, required: true, admin: { description: 'e.g. 2017, 2018. Mini Ballers: leave empty — filled in for ages 2–5 (age is checked from the date of birth when booking).' } },
         { name: 'capacity', label: 'Places', type: 'number', min: 1, admin: { description: 'Leave empty for no limit' } },
       ],

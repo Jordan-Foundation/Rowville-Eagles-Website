@@ -87,11 +87,11 @@ export default async function BookPage({
     if (slots.length) {
       const taken = await slotTaken(p, program.id)
       // Week order: the time with the earliest first session first
-      const first = (s: (typeof slots)[number]) => termQuote(s, program, nightRate(program, 1)).sessions[0]?.startsAt ?? 'z'
+      const first = (s: (typeof slots)[number]) => termQuote(s, program, nightRate(program, 1, s)).sessions[0]?.startsAt ?? 'z'
       slots.sort((a, b) => first(a).localeCompare(first(b)))
       termSlots = slots.map((s) => {
-        const q = termQuote(s, program, nightRate(program, 1))
-        const q2 = termQuote(s, program, nightRate(program, 2))
+        const q = termQuote(s, program, nightRate(program, 1, s))
+        const q2 = termQuote(s, program, nightRate(program, 2, s))
         return {
           id: s.id,
           label: termSlotLabel(s),

@@ -20,9 +20,21 @@ export type SlotShape = {
   previousEndTime?: string | null
   previousEndUntil?: string | null
   exceptions?: { date: string; cancelled?: boolean | null; startTime?: string | null; endTime?: string | null; note?: string | null }[] | null
+  /** Age group key (term programs with age groups) */
+  ageGroup?: string | null
 }
-export type TermDates = { startDate?: string | null; endDate?: string | null }
-export type GroupSession = { date: string; startsAt: string; endsAt: string; cancelled: boolean; moved: boolean; note?: string }
+/** A date with no academy training (e.g. a public holiday) — every age group, or only the ones listed. */
+export type NoSessionDate = { date: string; reason?: string | null; groups?: string[] | null }
+export type TermDates = { startDate?: string | null; endDate?: string | null; noSessionDates?: NoSessionDate[] | null }
+export type GroupSession = { date: string; startsAt: string; endsAt: string; cancelled: boolean; moved: boolean; note?: string; noSession?: boolean }
+
+/** Age-group key of a slot without importing age-groups.ts (its link, or its years of birth). */
+const groupKeyOf = (slot: SlotShape) => slot.ageGroup || `y${[...new Set(slot.birthYears ?? [])].sort((a, b) => b - a).join('-')}`
+
+/** The no-session date (if any) that applies to this slot on `date`. */
+export function noSessionOn(term: TermDates, slot: SlotShape, date: string) {
+  return (term.noSessionDates ?? []).find((n) => n?.date && toYmd(n.date) === date && (!n.groups?.length || n.groups.includes(groupKeyOf(slot)))) ?? null
+}
 
 /** Slots a player born in `birthYear` can join (active ones only). */
 export const slotsForYear = <S extends Pick<SlotShape, 'birthYears' | 'active'>>(slots: S[], birthYear: number) =>
@@ -34,6 +46,9 @@ export function slotSessions(slot: SlotShape, term: TermDates): GroupSession[] {
   const ex = new Map((slot.exceptions ?? []).map((e) => [toYmd(e.date), e]))
   return termDatesForWeekday({ startDate: term.startDate, endDate: term.endDate }, slot.weekday as Weekday).map((date) => {
     const e = ex.get(date)
+    // A no-session date for the term (e.g. Labour Day) — counted like a cancelled week
+    const off = noSessionOn(term, slot, date)
+    if (off) return { date, startsAt: localToUtc(date, slot.startTime).toISOString(), endsAt: localToUtc(date, slot.endTime).toISOString(), cancelled: true, moved: false, noSession: true, note: off.reason ? `No session — ${off.reason}` : 'No session this week' }
     const start = e?.startTime || slot.startTime
     // A mid-term length change keeps the old finish time for weeks before it (history and pay unchanged)
     const before = slot.previousEndTime && slot.previousEndUntil && date < toYmd(slot.previousEndUntil)

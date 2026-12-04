@@ -1,4 +1,5 @@
 import { isPerTerm, perTermQuote, slotCounts } from './pricing'
+import { ageGroupsOf, groupOfSlot, groupRate, usesAgeGroupPricing } from './age-groups'
 import { brandOf } from './brand-of'
 import type { Payload } from 'payload'
 import type { AcademyRegistration, AcademyTermSlot, Booking, Program, User } from '@/payload-types'
@@ -75,8 +76,20 @@ export class TermClosedError extends Error {
 export const quoteLabel = (q: ReturnType<typeof termQuote>) => (q.perSession !== null ? `${q.count} sessions × ${formatAUD(q.perSession)} = ${formatAUD(q.total)}` : formatAUD(q.total))
 
 /** Rate for one or two nights a week. */
-export const nightRate = (program: Pick<Program, 'pricePerSession' | 'twoNightPricePerSession' | 'price'>, nights: 1 | 2) =>
-  nights === 2 && program.twoNightPricePerSession != null ? { pricePerSession: program.twoNightPricePerSession, price: program.price } : { pricePerSession: program.pricePerSession, price: program.price }
+export const nightRate = (program: Pick<Program, 'pricePerSession' | 'twoNightPricePerSession' | 'price'> & Partial<Pick<Program, 'pricingMode' | 'ageGroups'>>, nights: 1 | 2, slot?: Pick<AcademyTermSlot, 'birthYears' | 'ageGroup'> | null) => {
+  // Terms with age groups: the slot's age group sets the price (1 or 2 a week)
+  if (slot && usesAgeGroupPricing(program)) {
+    const g = groupOfSlot(ageGroupsOf(program, [slot]), slot)
+    if (g && g.price1 != null) return { pricePerSession: groupRate(g, nights), price: program.price }
+  }
+  return nights === 2 && program.twoNightPricePerSession != null ? { pricePerSession: program.twoNightPricePerSession, price: program.price } : { pricePerSession: program.pricePerSession, price: program.price }
+}
+
+/** The price per session, sessions and age group to keep on a registration (as booked). */
+export function asBooked(program: Parameters<typeof nightRate>[0], slot: Pick<AcademyTermSlot, 'birthYears' | 'ageGroup'>, quote: { perSession: number | null; count: number }) {
+  const g = usesAgeGroupPricing(program) ? groupOfSlot(ageGroupsOf(program, [slot]), slot) : null
+  return { pricePerSession: quote.perSession, sessionCount: quote.count, ageGroup: g?.label ?? null }
+}
 
 /**
  * Create one payment for a registration — or both nights of a 2-nights-a-week place — and return where
@@ -85,8 +98,7 @@ export const nightRate = (program: Pick<Program, 'pricePerSession' | 'twoNightPr
 
 export async function checkoutRegistrations(payload: Payload, items: { reg: AcademyRegistration; slot: AcademyTermSlot }[], program: Program, cancelPath: string, referralCode?: string | null) {
   const nights = items.length === 2 ? 2 : 1
-  const rate = nightRate(program, nights)
-  const quotes = items.map((i) => ({ ...i, quote: termQuote(i.slot, program, rate) }))
+  const quotes = items.map((i) => ({ ...i, quote: termQuote(i.slot, program, nightRate(program, nights, i.slot)) }))
   if (quotes.some((q) => !q.quote.bookable)) throw new TermClosedError()
   // Terms 1 and 4: one term price (2 sessions a week), pro-rata — shared across the nights
   const perTerm = isPerTerm(program) ? perTermQuote(program, items.map((i) => slotCounts(i.slot, program))) : null
@@ -128,7 +140,7 @@ export async function checkoutRegistrations(payload: Payload, items: { reg: Acad
       collection: 'academy-registrations',
       id: q.reg.id,
       overrideAccess: true,
-      data: { status: 'pending_payment', slot: q.slot.id, booking: booking.id, amount: Math.round((q.quote.total - shares[n]) * 100) / 100, nights: String(nights) as '1' | '2', pairedWith: nights === 2 ? other.reg.id : null },
+      data: { status: 'pending_payment', slot: q.slot.id, booking: booking.id, amount: Math.round((q.quote.total - shares[n]) * 100) / 100, nights: String(nights) as '1' | '2', pairedWith: nights === 2 ? other.reg.id : null, ...asBooked(program, q.slot, q.quote) },
     })
   }
   if (promo && accountId) await recordUse(payload, { applied: promo, account: accountId, kind: 'program', reference, paidAmount: amount })
@@ -226,10 +238,10 @@ export async function offerSlot(payload: Payload, regId: number, slotIds: number
   if (reg.status === 'paid' || reg.status === 'cancelled') throw new Error('This registration is already paid or cancelled.')
   const program = await payload.findByID({ collection: 'programs', id: rel(reg.program)!, depth: 0, overrideAccess: true })
   const nights = ids.length as 1 | 2
-  if (nights === 2 && program.twoNightPricePerSession == null) throw new Error('This program doesn’t offer 2 nights a week (set a 2-night price first).')
+  if (nights === 2 && program.twoNightPricePerSession == null && !usesAgeGroupPricing(program)) throw new Error('This program doesn’t offer 2 nights a week (set a 2-night price first).')
   const slots = await Promise.all(ids.map((id) => payload.findByID({ collection: 'academy-term-slots', id, depth: 0, overrideAccess: true })))
   if (slots.some((s) => rel(s.program) !== program.id)) throw new Error('That training time belongs to another program.')
-  const rate = nightRate(program, nights)
+  const rate = nightRate(program, nights, slots[0])
   slots.sort((a, b) => (termQuote(a, program, rate).sessions[0]?.startsAt ?? 'z').localeCompare(termQuote(b, program, rate).sessions[0]?.startsAt ?? 'z'))
   const now = new Date()
   const until = new Date(now.getTime() + (o.holdDays ?? OFFER_HOLD_DAYS) * DAY)
@@ -239,7 +251,7 @@ export async function offerSlot(payload: Payload, regId: number, slotIds: number
 
   let second: AcademyRegistration | null = null
   if (nights === 2) {
-    const data = { ...offer, program: program.id, slot: slots[1].id, pairedWith: reg.id, amount: termQuote(slots[1], program, rate, until).total, contact: reg.contact, player: reg.player, account: rel(reg.account), participant: rel(reg.participant), playingBirthYear: reg.playingBirthYear }
+    const data = { ...offer, program: program.id, slot: slots[1].id, pairedWith: reg.id, amount: termQuote(slots[1], program, rate, until).total, ...asBooked(program, slots[1], termQuote(slots[1], program, rate, until)), contact: reg.contact, player: reg.player, account: rel(reg.account), participant: rel(reg.participant), playingBirthYear: reg.playingBirthYear }
     second = pair && pair.status !== 'paid' && pair.status !== 'cancelled'
       ? await payload.update({ collection: 'academy-registrations', id: pair.id, overrideAccess: true, data })
       : await payload.create({ collection: 'academy-registrations', overrideAccess: true, data })
@@ -252,7 +264,7 @@ export async function offerSlot(payload: Payload, regId: number, slotIds: number
     id: reg.id,
     overrideAccess: true,
     showHiddenFields: true,
-    data: { ...offer, slot: slots[0].id, pairedWith: second?.id ?? null, amount: termQuote(slots[0], program, rate, until).total },
+    data: { ...offer, slot: slots[0].id, pairedWith: second?.id ?? null, amount: termQuote(slots[0], program, rate, until).total, ...asBooked(program, slots[0], termQuote(slots[0], program, rate, until)) },
   })
 
   const url = termPayUrl(updated)
