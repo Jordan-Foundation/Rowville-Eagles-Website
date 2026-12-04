@@ -163,6 +163,21 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <p className="mt-1 flex flex-wrap gap-3 text-sm">{surveys.map((s) => <Link key={s.ref} href={surveyHref(s.ref)} className="font-semibold underline">Answer for {s.name} →</Link>)}</p>
         </div>
       )}
+      {(() => {
+        // Full year: a later term's day(s) to choose (one card line per child and term)
+        const picks = termRegs.filter((r) => r.fullYear && r.yearPick === 'waiting' && r.pickOpenedAt && !(r.pairedWith && (typeof r.pairedWith === 'object' ? r.pairedWith.id : r.pairedWith) < r.id))
+        if (!picks.length) return null
+        return (
+          <div className="mt-6 rounded-xl border-2 border-accent bg-accent/10 px-5 py-4" data-pick-banner>
+            <p className="font-semibold">Choose next term’s training {picks.some((r) => r.nights === '2') ? 'days' : 'day'}</p>
+            <p className="mt-1 flex flex-wrap gap-3 text-sm">
+              {picks.map((r) => (
+                <Link key={r.id} href={`/account/academy/pick/${r.id}`} className="font-semibold underline">{r.player.firstName} · {typeof r.program === 'object' ? r.program.title : 'Next term'} →</Link>
+              ))}
+            </p>
+          </div>
+        )
+      })()}
       {needNumbers.length > 0 && (
         <div className="mt-6 rounded-xl border-2 border-accent bg-accent/10 px-5 py-4" data-number-banner>
           <p className="font-semibold">Pick your shirt number</p>

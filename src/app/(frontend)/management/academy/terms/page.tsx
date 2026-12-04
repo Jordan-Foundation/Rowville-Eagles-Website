@@ -42,8 +42,10 @@ export default async function StaffTermsPage({ searchParams }: { searchParams: P
   const clashes = await clashMap(p, program, slots, coachName)
   const unplaced = regs.filter((r) => r.status === 'interest' || (r.status === 'offered' && !r.slot))
   // Full-year players whose training time for this term Management still has to choose
-  const toPlace = regs.filter((r) => r.status === 'paid' && !r.slot)
-  const placed = regs.filter((r) => !unplaced.includes(r) && !toPlace.includes(r))
+  const toPlace = regs.filter((r) => r.status === 'paid' && !r.slot && r.yearPick !== 'waiting')
+  // Full-year players who still have to pick their day(s)
+  const picking = regs.filter((r) => r.status === 'paid' && !r.slot && r.yearPick === 'waiting')
+  const placed = regs.filter((r) => !unplaced.includes(r) && !toPlace.includes(r) && !picking.includes(r))
   const rows = boardRows(placed, slots, rules)
   const options = (by: number | null | undefined) => slots.map((s) => ({ id: s.id, label: `${slotLabel(s)} · ${yearsLabel(s.birthYears)} · ${spotsLeft(s, taken.get(s.id) ?? 0) ?? '∞'} left`, fits: by ? (s.birthYears ?? []).includes(by) : false }))
   const count = (slotId: number, groupId?: string) => placed.filter((r) => rel(r.slot) === slotId && (groupId === undefined || r.groupId === groupId)).length
@@ -62,6 +64,7 @@ export default async function StaffTermsPage({ searchParams }: { searchParams: P
       <p className="mt-4 text-sm text-muted">
         {program.startDate && program.endDate ? `${formatDate(program.startDate, { day: 'numeric', month: 'short' })} – ${formatDate(program.endDate, { day: 'numeric', month: 'short', year: 'numeric' })} · ` : ''}
         {programPriceLabel(program)} · {regs.filter((r) => r.status === 'paid').length} paid · {unplaced.length} waiting for a place ·{' '}
+        {picking.length > 0 && <span data-picking>{new Set(picking.map((r) => r.booking)).size} full-year player{new Set(picking.map((r) => r.booking)).size === 1 ? '' : 's'} still to pick their day(s) · </span>}
         <Link href="/admin/collections/academy-term-slots/create" className="underline">Add a training time</Link> · <Link href="/management/prices" className="underline">Prices</Link>
       </p>
 

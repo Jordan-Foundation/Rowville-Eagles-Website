@@ -49,6 +49,14 @@ export default async function BookPage({
   // Tournaments are by selection: register interest instead
   if (program.type === 'tournament') redirect(`/programs/${slug}/interest`)
   if (program.type === 'community') redirect(`/programs/${slug}`) // nothing to book — just come along
+  // Academy terms priced by age group book through the card flow
+  if (program.type === 'academy-term' && program.pricingMode === 'age-groups') redirect(`/academy/book?term=${encodeURIComponent(slug)}${cancelled ? '&cancelled=1' : ''}`)
+  // …and so does the full year when its terms are (it's an option on Term 1)
+  if (program.type === 'academy-year') {
+    const ids = (program.yearPrograms ?? []).map((x) => (typeof x === 'object' ? x.id : x))
+    const { docs: yearTerms } = ids.length ? await (await payload()).find({ pagination: false, collection: 'programs', where: { id: { in: ids } }, sort: 'startDate', limit: 4, depth: 0, overrideAccess: true }) : { docs: [] }
+    if (yearTerms[0]?.pricingMode === 'age-groups') redirect(`/academy/book?term=${encodeURIComponent(yearTerms[0].slug)}${cancelled ? '&cancelled=1' : ''}`)
+  }
   const academy = program.brand === 'academy'
 
   // Team registrations: only logged-in families with an offer for this program

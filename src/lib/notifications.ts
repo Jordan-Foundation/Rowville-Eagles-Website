@@ -112,7 +112,7 @@ export async function onBookingPaid(payload: Payload, booking: Booking) {
     if (!slot) continue
     const rows = slotRows(slot, program)
     // 2 nights a week: label each night
-    termRows.push(...(termReg?.second ? rows.map(([k, v]) => [k === 'Training' ? (reg === termReg ? 'Night 1' : 'Night 2') : k, v] as [string, string]).filter(([k]) => reg === termReg || k !== 'Age groups') : rows))
+    termRows.push(...(termReg?.second ? rows.map(([k, v]) => [k === 'Training' ? (reg === termReg ? 'Night 1' : 'Night 2') : k, v] as [string, string]).filter(([k]) => reg === termReg || !['Age groups', 'Age group', 'Location'].includes(k)) : rows))
   }
 
   // Holiday camps: the days booked (and their times)
@@ -130,7 +130,8 @@ export async function onBookingPaid(payload: Payload, booking: Booking) {
     const byTerm = new Map<string, string[]>()
     for (const r of regs) {
       const title = typeof r.program === 'object' ? r.program.title : 'Term'
-      const slot = r.slot && typeof r.slot === 'object' ? `${r.slot.weekday} ${r.slot.startTime}–${r.slot.endTime}` : 'time to be confirmed — we’ll email you'
+      const opens = r.yearPick === 'waiting' && typeof r.program === 'object' && r.program.startDate ? new Date(new Date(r.program.startDate).getTime() - 28 * 86_400_000).toISOString() : null
+      const slot = r.slot && typeof r.slot === 'object' ? `${r.slot.weekday} ${r.slot.startTime}–${r.slot.endTime}` : opens ? `${r.nights === '2' ? '2 days' : '1 day'} a week — you’ll choose from ${formatDate(opens, { weekday: 'short', day: 'numeric', month: 'short' })}` : 'time to be confirmed — we’ll email you'
       byTerm.set(title, [...(byTerm.get(title) ?? []), slot])
     }
     termRows = [...byTerm.entries()].map(([t, s]) => [t, s.join(' + ')] as [string, string])

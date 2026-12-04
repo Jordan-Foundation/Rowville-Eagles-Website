@@ -3,6 +3,7 @@ import { sweepInvoiceReminders } from '../invoices/service'
 import { yearlyReminder } from '../academy/yearly-setup'
 import { openDuePrograms } from '../academy/release-service'
 import { runAnnouncements } from '../academy/announcements'
+import { runYearPicks } from '../academy/terms/year-flow'
 import type { Payload } from 'payload'
 import { purgeOldInvites } from './invites'
 import { sendAvailabilityReminders } from '../academy/reminders'
@@ -34,6 +35,7 @@ export const cronJobs: Record<string, Record<string, Job>> = {
     smallGroupDeadlines: (payload) => sweepGroups(payload),
     campCoaches: (payload) => sweepCampCoaches(payload),
     openAcademyPrograms: (payload) => openDuePrograms(payload),
+    yearPicks: (payload) => runYearPicks(payload),
     announcements: (payload) => runAnnouncements(payload),
     invoiceReminders: (payload) => sweepInvoiceReminders(payload),
     yearlySetup: (payload) => yearlyReminder(payload),
@@ -76,6 +78,7 @@ export const cronJobs: Record<string, Record<string, Job>> = {
     smallGroupDeadlines: (payload) => sweepGroups(payload),
     campCoaches: (payload) => sweepCampCoaches(payload),
     openAcademyPrograms: (payload) => openDuePrograms(payload),
+    yearPicks: (payload) => runYearPicks(payload),
     announcements: (payload) => runAnnouncements(payload),
     referrals: async (payload) => (await import('../referrals/service')).runReferralConfirmations(payload),
     sessionSummaries: async (payload) => (await import('../academy/summaries/service')).nudgeCoaches(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),

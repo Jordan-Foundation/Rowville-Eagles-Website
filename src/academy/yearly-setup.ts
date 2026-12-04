@@ -143,6 +143,8 @@ export async function publishSetup(p: Payload, year: number, actorId?: number | 
         ...copy,
         // Every term: per session, by age group (copied from last year's matching term, a year older)
         pricingMode: 'age-groups',
+        // During the season (Terms 2 and 3) it's 1 session a week
+        perWeek: n === 2 || n === 3 ? '1' : '1-2',
         pricePerSession: copy.pricePerSession ?? 25,
         twoNightPricePerSession: copy.twoNightPricePerSession ?? 20,
         ageGroups: (prev?.ageGroups ?? []).map((g) => ({ key: g.key, label: g.label, birthYears: (g.birthYears ?? []).map((y) => y + 1), price1: g.price1, price2: g.price2 })),

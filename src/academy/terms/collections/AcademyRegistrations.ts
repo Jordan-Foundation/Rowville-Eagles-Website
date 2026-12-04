@@ -117,6 +117,21 @@ export const AcademyRegistrations: CollectionConfig = {
     { name: 'booking', label: 'Payment', type: 'relationship', relationTo: 'bookings', admin: { readOnly: true } },
     { name: 'fullYear', label: 'Part of a full-year registration', type: 'checkbox', defaultValue: false, admin: { readOnly: true, position: 'sidebar' } },
     {
+      name: 'yearPick',
+      label: 'Full year: day(s) for this term',
+      type: 'select',
+      index: true,
+      options: [
+        { label: 'Family to pick', value: 'waiting' },
+        { label: 'Picked by the family', value: 'picked' },
+        { label: 'Placed automatically', value: 'auto' },
+        { label: 'Management to place', value: 'to-place' },
+      ],
+      admin: { readOnly: true, position: 'sidebar', condition: (d) => !!d?.fullYear },
+    },
+    { name: 'pickOpenedAt', label: 'Pick email sent', type: 'date', admin: { readOnly: true, position: 'sidebar', condition: (d) => !!d?.yearPick } },
+    { name: 'pickRemindedAt', label: 'Pick reminder sent', type: 'date', admin: { readOnly: true, position: 'sidebar', condition: (d) => !!d?.yearPick } },
+    {
       type: 'row',
       fields: [
         { name: 'offeredAt', type: 'date', admin: { readOnly: true } },

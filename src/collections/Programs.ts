@@ -355,6 +355,16 @@ export const Programs: CollectionConfig = {
             { label: 'Per session, by age group (from Term 1 2027)', value: 'age-groups' },
           ],
         },
+        {
+          name: 'perWeek',
+          label: 'Sessions a week offered',
+          type: 'select',
+          defaultValue: '1-2',
+          options: [
+            { label: '1 or 2 a week', value: '1-2' },
+            { label: '1 a week only (e.g. Terms 2 and 3, during the season)', value: '1' },
+          ],
+        },
         { name: 'termPrice', label: 'Term price (AUD, 2 sessions a week)', type: 'number', min: 0, admin: { condition: (d) => d?.pricingMode === 'per-term', description: 'Late joiners pay pro-rata: term price × sessions left ÷ sessions in the term. Age groups with one training time pay half.' } },
       ],
     },
