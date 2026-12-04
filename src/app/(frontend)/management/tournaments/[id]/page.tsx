@@ -4,9 +4,10 @@ import { notFound } from 'next/navigation'
 import { requireManagement } from '@/lib/management'
 import { payload, formatDate } from '@/lib/payload'
 import { birthYearOf, groupLabel } from '@/lib/age-groups'
-import { openPlaces, squadCounts, squadLimit, tournamentPlayers } from '@/tournaments/service'
+import { joinUrl, openPlaces, squadCounts, squadLimit, tournamentPlayers } from '@/tournaments/service'
 import type { TournamentSquad } from '@/payload-types'
-import { addSquad, invite, updateTournament, withdrawInvite } from '../actions'
+import { addSquad, deleteSquad, invite, joinLinkAction, updateSquad, updateTournament, withdrawInvite } from '../actions'
+import { CopyText } from '@/components/CopyText'
 import { TournamentFields } from '../Fields'
 
 export const dynamic = 'force-dynamic'
@@ -31,6 +32,8 @@ export default async function TournamentPage({ params, searchParams }: { params:
   const inSquad = (s: TournamentSquad) => invites.filter((i) => (typeof i.squad === 'object' ? i.squad.id : i.squad) === s.id)
   const years = sp.years !== undefined ? sp.years.split(/[\s,]+/).map(Number).filter(Boolean) : ((active?.birthYears ?? []) as number[])
   const invitedIds = new Set(invites.map((i) => (typeof i.participant === 'object' ? i.participant.id : i.participant)))
+  const { docs: coachUsers } = await p.find({ collection: 'users', where: { roles: { in: ['coach', 'admin', 'committee'] } }, sort: 'firstName', limit: 300, depth: 0, overrideAccess: true, pagination: false, select: { firstName: true, lastName: true, email: true } })
+  const teamSlug = active?.team ? (await p.findByID({ collection: 'teams', id: typeof active.team === 'object' ? active.team.id : active.team, depth: 0, overrideAccess: true, disableErrors: true }))?.slug ?? null : null
   const who = sp.who === 'rfa' || sp.who === 'eagles' || sp.who === 'trials' ? sp.who : 'all'
   const players = active ? (await tournamentPlayers(p, { birthYears: years, q: sp.q, who })).filter((k) => !k.participantId || !inSquad(active).some((i) => (typeof i.participant === 'object' ? i.participant.id : i.participant) === k.participantId)) : []
   return (
@@ -74,6 +77,39 @@ export default async function TournamentPage({ params, searchParams }: { params:
         return (
           <section id={`squad-${active.id}`} className="space-y-5" aria-label={active.name}>
             <h2 className="font-display text-2xl font-semibold uppercase">{active.name}</h2>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <form action={updateSquad} className="space-y-3 border border-line p-4" aria-label="Edit squad">
+                <h3 className="font-semibold">Edit squad</h3>
+                <input type="hidden" name="tournament" value={t.id} />
+                <input type="hidden" name="squad" value={active.id} />
+                <div className="flex flex-wrap items-end gap-2">
+                  <label className="grid gap-1 text-xs text-muted">Squad name<input name="name" required defaultValue={active.name} className={input} /></label>
+                  <label className="grid gap-1 text-xs text-muted">Years of birth<input name="birthYears" defaultValue={(active.birthYears ?? []).join(', ')} placeholder="any" className={`${input} w-32`} /></label>
+                  <label className="grid gap-1 text-xs text-muted">Players (blank = {t.squadSize})<input name="limit" type="number" min={1} max={40} defaultValue={active.limit ?? ''} className={`${input} w-28`} /></label>
+                </div>
+                <label className="grid gap-1 text-xs text-muted">Coaches (team page: notices, fixtures, Team Chat) — hold Ctrl/⌘ to pick more than one
+                  <select name="coaches" multiple size={5} defaultValue={(active.coaches ?? []).map((c) => String(typeof c === 'object' ? c.id : c))} className={`${input} h-auto py-1`}>
+                    {coachUsers.map((c) => <option key={c.id} value={c.id}>{[c.firstName, c.lastName].filter(Boolean).join(' ') || c.email}</option>)}
+                  </select>
+                </label>
+                <div className="flex flex-wrap items-center gap-4">
+                  <button className="min-h-10 border border-line px-4 text-xs font-semibold uppercase tracking-[0.12em]">Save squad</button>
+                  {teamSlug ? <Link href={`/teams/${teamSlug}`} className="text-sm underline" data-team-page>Open the team page →</Link> : <span className="text-xs text-muted">The team page is created when you save the squad or the first place is confirmed.</span>}
+                </div>
+              </form>
+              <div className="space-y-3 border border-line p-4" data-join-link={active.joinOpen ? 'on' : 'off'}>
+                <h3 className="font-semibold">Join link</h3>
+                <p className="text-sm text-muted">Share it with a group (e.g. a team chat). Families open it, choose their player and take a place{t.fee ? ` (paying the $${t.fee.toFixed(2)} fee)` : ''} — until the squad is full or the RSVP deadline.{(active.birthYears ?? []).length ? ` Only players born in ${(active.birthYears ?? []).join(' or ')} can join.` : ''}</p>
+                {active.joinOpen && active.joinToken ? (
+                  <>
+                    <CopyText value={joinUrl(active.joinToken)} />
+                    <form action={joinLinkAction}><input type="hidden" name="tournament" value={t.id} /><input type="hidden" name="squad" value={active.id} /><button className="text-xs underline">Turn the link off</button></form>
+                  </>
+                ) : (
+                  <form action={joinLinkAction}><input type="hidden" name="tournament" value={t.id} /><input type="hidden" name="squad" value={active.id} /><input type="hidden" name="open" value="on" /><button className={btn}>{active.joinToken ? 'Turn the link back on' : 'Create join link'}</button></form>
+                )}
+              </div>
+            </div>
             <div className="overflow-x-auto border border-line">
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-muted"><tr><th className="px-3 py-2 font-medium">Player</th><th className="px-3 py-2 font-medium">Born</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 font-medium" /></tr></thead>
@@ -85,7 +121,7 @@ export default async function TournamentPage({ params, searchParams }: { params:
                       <td className="px-3 py-2">{LABEL[i.status] ?? i.status}{i.reminderAt && i.status === 'invited' ? ' · reminded' : ''}</td>
                       <td className="px-3 py-2 text-right">{['invited', 'accepted'].includes(i.status) && <form action={withdrawInvite}><input type="hidden" name="tournament" value={t.id} /><input type="hidden" name="squad" value={active.id} /><input type="hidden" name="invite" value={i.id} /><button className="text-xs underline">Withdraw</button></form>}</td>
                     </tr>
-                  )) : <tr><td colSpan={4} className="px-3 py-3 text-muted">Nobody invited yet.</td></tr>}
+                  )) : <tr><td colSpan={4} className="px-3 py-3 text-muted">Nobody invited yet. <form action={deleteSquad} className="inline"><input type="hidden" name="tournament" value={t.id} /><input type="hidden" name="squad" value={active.id} /><label className="ml-3 inline-flex items-center gap-1 text-xs"><input type="checkbox" required /> Remove {active.name}</label> <button className="text-xs underline">Remove squad</button></form></td></tr>}
                 </tbody>
               </table>
             </div>

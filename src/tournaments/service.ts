@@ -268,3 +268,142 @@ export async function resolveInvitees(p: Payload, keys: string[]): Promise<numbe
   }
   return ids
 }
+
+// ── Join link (share with a group: families add their own player) ─────────────────────────────
+
+export const joinUrl = (token: string) => `${siteUrl()}/tournaments/join/${token}`
+
+/** Turn a squad's join link on (creating it the first time) or off. */
+export async function setJoinLink(p: Payload, squadId: number, open: boolean) {
+  const s = (await p.findByID({ collection: 'tournament-squads', id: squadId, ...q })) as TournamentSquad
+  const token = s.joinToken || randomBytes(12).toString('base64url')
+  return (await p.update({ ...q, collection: 'tournament-squads', id: squadId, data: { joinOpen: open, joinToken: token } })) as TournamentSquad
+}
+
+/** The squad behind a join link (null if the link doesn't exist or has been turned off). */
+export async function squadByJoinToken(p: Payload, token: string) {
+  if (!/^[A-Za-z0-9_-]{10,40}$/.test(token)) return null
+  const s = (await p.find({ ...q, collection: 'tournament-squads', where: { joinToken: { equals: token } }, limit: 1, depth: 0, pagination: false })).docs[0] as TournamentSquad | undefined
+  if (!s || !s.joinOpen) return null
+  const t = (await p.findByID({ ...q, collection: 'rfa-tournaments', id: rel(s.tournament)!, depth: 0 })) as RfaTournament
+  const { docs: list } = await p.find({ ...q, collection: 'tournament-invites', where: { squad: { equals: s.id } }, limit: 500, depth: 0, pagination: false })
+  return { s, t, list, room: openPlaces(squadLimit(t, s), list), closed: new Date(t.rsvpDeadline) < new Date() }
+}
+
+/** Pure: is this player's birth year allowed in the squad? (No years set = any.) */
+export const yearAllowed = (years: (number | null | undefined)[] | null | undefined, dob: string | null | undefined) => {
+  const ys = (years ?? []).filter((y): y is number => Boolean(y))
+  if (!ys.length) return true
+  const by = birthYearOf(dob)
+  return Boolean(by && ys.includes(by))
+}
+
+/**
+ * A family joins from the link: their player gets a place exactly as if invited and accepted (fee → payment link;
+ * no fee → confirmed). Squad size, RSVP deadline and years of birth are checked. Returns where to send them.
+ */
+export async function joinSquad(p: Payload, token: string, participantId: number, accountId: number): Promise<{ to: string; status: TournamentInvite['status'] }> {
+  const found = await squadByJoinToken(p, token)
+  if (!found) throw new TournamentError('This join link has been turned off.')
+  const { s, t, list, room, closed } = found
+  if (closed) throw new TournamentError('The RSVP deadline for this tournament has passed.')
+  const kid = (await p.findByID({ ...q, collection: 'participants', id: participantId, depth: 0, disableErrors: true })) as Participant | null
+  if (!kid || rel(kid.account) !== accountId) throw new TournamentError('Choose one of your players.')
+  if (!yearAllowed(s.birthYears, kid.dateOfBirth)) throw new TournamentError(`${s.name} is for players born in ${(s.birthYears ?? []).join(' or ')}.`)
+  const mine = list.find((i) => rel(i.participant) === kid.id)
+  if (mine && ['accepted', 'paid'].includes(mine.status)) return { to: `/tournaments/invite/${mine.token}`, status: mine.status }
+  if (!mine && room <= 0) throw new TournamentError(`Sorry — ${s.name} is full.`)
+  const inv = mine
+    ? await p.update({ ...q, collection: 'tournament-invites', id: mine.id, data: { status: 'invited', invitedAt: new Date().toISOString() } })
+    : await p.create({ ...q, collection: 'tournament-invites', data: { tournament: t.id, squad: s.id, participant: kid.id, account: accountId, playerName: `${kid.firstName} ${kid.lastName}`, birthYear: birthYearOf(kid.dateOfBirth), status: 'invited', token: randomBytes(18).toString('base64url'), invitedAt: new Date().toISOString() } })
+  try {
+    const r = await respond(p, inv.token, 'accept')
+    // Confirmation email (with the payment link if there's a fee, and an account link for new families)
+    const u = (await p.findByID({ ...q, collection: 'users', id: accountId, depth: 0 })) as User
+    const { accountLink } = await import('../lib/accounts')
+    const acct = await accountLink(p, u)
+    const first = kid.firstName
+    const paid = r.status === 'paid'
+    const teamId = (await p.findByID({ ...q, collection: 'tournament-squads', id: s.id, depth: 0 })).team
+    const teamSlug = teamId ? (await p.findByID({ ...q, collection: 'teams', id: rel(teamId)!, depth: 0, disableErrors: true }))?.slug : null
+    await sendEmail(p, {
+      to: u.email,
+      subject: paid ? `${first}’s place in ${s.name} is confirmed — ${t.name}` : `${first} has joined ${s.name} — pay to confirm`,
+      html: emailLayout('academy', [
+        { ...(paid && teamSlug ? { after: `<a href="${siteUrl()}/teams/${teamSlug}">Open the team page</a> — notices, fixtures and Team Chat from the coach.` } : {}), heading: paid ? `${first} is in ${s.name}` : `${first} has joined ${s.name}`, intro: paid ? `Thanks for joining from the squad link — ${first}’s place at <strong>${t.name}</strong> is confirmed.` : `Thanks for joining from the squad link. ${first}’s place at <strong>${t.name}</strong> is confirmed once the $${(t.fee ?? 0).toFixed(2)} fee is paid.`, rows: detailRows(t, s), ...(r.payUrl ? { cta: { label: `Pay $${(t.fee ?? 0).toFixed(2)}`, href: `${siteUrl()}${r.payUrl}` } } : {}) },
+        ...(u.activated ? [] : [{ heading: 'Your family account', intro: 'Set up your account to see the tournament details, your payments and your player in one place.', cta: acct }]),
+      ]),
+      sender: 'academy',
+      userId: u.id,
+    }).catch((e) => p.logger.error({ err: e, msg: `Tournament join email ${inv.id} failed` }))
+    const { record } = await import('../staff-feed/service')
+    await record(p, `tournament-join:${inv.id}`, { kind: 'booking', title: `${kid.firstName} ${kid.lastName} joined ${s.name} (${t.name}) from the join link`, detail: r.status === 'paid' ? 'Place confirmed' : 'Fee to pay to confirm', href: `/management/tournaments/${t.id}?squad=${s.id}` }).catch(() => null)
+    return { to: r.payUrl ?? `/tournaments/invite/${inv.token}?done=${r.status}`, status: r.status }
+  } catch (e) {
+    // Couldn't take the place (e.g. it filled up a moment ago): don't leave a half-made invite holding a place
+    if (!mine) await p.delete({ ...q, collection: 'tournament-invites', id: inv.id }).catch(() => null)
+    else await p.update({ ...q, collection: 'tournament-invites', id: inv.id, data: { status: mine.status } }).catch(() => null)
+    throw e
+  }
+}
+
+// ── Team pages (one per squad, like the Eagles team pages) ─────────────────────────────────────
+
+const slugify = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80)
+
+/** The squad's team page (created the first time): tournament look, notices, fixtures, tournament info and Team Chat. */
+export async function ensureTournamentTeam(p: Payload, squadId: number): Promise<number> {
+  const s = (await p.findByID({ ...q, collection: 'tournament-squads', id: squadId, depth: 0 })) as TournamentSquad
+  const t = (await p.findByID({ ...q, collection: 'rfa-tournaments', id: rel(s.tournament)!, depth: 0 })) as RfaTournament
+  const coaches = (s.coaches ?? []).map((c) => rel(c)!).filter(Boolean)
+  const info = {
+    dates: dateRange(t),
+    venues: t.venue ?? undefined,
+    schedule: t.arrivalTime ?? undefined,
+    whatToBring: t.whatToBring ?? undefined,
+    costs: t.fee ? `$${t.fee.toFixed(2)} (paid when you accepted)` : undefined,
+  }
+  const ageGroup = (s.birthYears ?? []).filter(Boolean).map((y) => `${y}s`).join(' / ') || undefined
+  if (s.team) {
+    await p.update({ ...q, collection: 'teams', id: rel(s.team)!, data: { name: s.name, event: t.name, coaches, ageGroup, info } })
+    return rel(s.team)!
+  }
+  const base = slugify(`${t.name}-${s.name}`) || `squad-${s.id}`
+  let slug = base
+  for (let i = 2; (await p.count({ ...q, collection: 'teams', where: { slug: { equals: slug } } })).totalDocs > 0; i++) slug = `${base}-${i}`
+  const team = await p.create({ ...q, collection: 'teams', data: { type: 'tournament', name: s.name, slug, event: t.name, season: Number(t.startDate.slice(0, 4)), brand: 'academy', ageGroup, coaches, sections: { info: true, notices: true, fixtures: true, training: false, forum: true }, info } })
+  await p.update({ ...q, collection: 'tournament-squads', id: s.id, data: { team: team.id } })
+  return team.id
+}
+
+/** A confirmed place → the player is on the squad's team page; withdrawn / declined after confirming → taken off it. */
+export async function syncInviteTeam(p: Payload, inv: Pick<TournamentInvite, 'id' | 'status' | 'squad' | 'participant' | 'account'>) {
+  const participant = rel(inv.participant)
+  const account = rel(inv.account)
+  if (!participant || !account) return
+  const team = await ensureTournamentTeam(p, rel(inv.squad)!)
+  if (inv.status === 'paid') {
+    const { addMember } = await import('../teams/service')
+    await addMember(p, { team, participant, account, source: 'registration' })
+  } else {
+    const { docs } = await p.find({ ...q, collection: 'team-members', where: { team: { equals: team }, participant: { equals: participant } }, limit: 1, depth: 0, pagination: false })
+    if (docs[0]?.active) await p.update({ ...q, collection: 'team-members', id: docs[0].id, data: { active: false } })
+  }
+}
+
+/** Daily: every confirmed place is on its team page, and team pages are archived a week after the tournament. */
+export async function sweepTournamentTeams(p: Payload, now = new Date()) {
+  const { docs: paid } = await p.find({ ...q, collection: 'tournament-invites', where: { status: { equals: 'paid' } }, limit: 5000, depth: 0, pagination: false })
+  for (const inv of paid) await syncInviteTeam(p, inv).catch((e) => p.logger.error({ err: e, msg: `Tournament team sync ${inv.id} failed` }))
+  const { docs: squads } = await p.find({ ...q, collection: 'tournament-squads', where: { team: { exists: true } }, limit: 2000, depth: 1, pagination: false })
+  let archived = 0
+  for (const s of squads) {
+    const t = s.tournament as RfaTournament
+    const end = new Date(t.endDate ?? t.startDate).getTime()
+    if (now.getTime() > end + 7 * 86_400_000) {
+      const team = await p.findByID({ ...q, collection: 'teams', id: rel(s.team)!, depth: 0, disableErrors: true })
+      if (team && !team.archived) { await p.update({ ...q, collection: 'teams', id: team.id, data: { archived: true } }); archived++ }
+    }
+  }
+  return { synced: paid.length, archived }
+}

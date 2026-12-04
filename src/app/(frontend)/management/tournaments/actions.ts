@@ -89,3 +89,55 @@ export async function withdrawInvite(fd: FormData) {
   await (await payload()).update({ collection: 'tournament-invites', id: Number(fd.get('invite')), overrideAccess: true, data: { status: 'withdrawn' } })
   go(back, 'done', 'Invite withdrawn — that place is free to invite someone else.')
 }
+
+/** Edit a squad: name, years of birth and squad size (never below the players who've already accepted). */
+export async function updateSquad(fd: FormData) {
+  const tid = Number(fd.get('tournament'))
+  const id = Number(fd.get('squad'))
+  const back = `/management/tournaments/${tid}?squad=${id}`
+  if (!(await managementOrNull())) go(back, 'error', 'Management only.')
+  const name = s(fd, 'name')
+  if (!name) go(back, 'error', 'The squad needs a name.')
+  const years = s(fd, 'birthYears').split(/[\s,]+/).map(Number).filter((y) => y > 1990 && y < 2100)
+  const limit = num(fd, 'limit')
+  if (limit !== null && !(limit >= 1 && limit <= 40)) go(back, 'error', 'Squad size must be 1–40 (or blank for the tournament’s).')
+  const p = await payload()
+  const t = await p.findByID({ collection: 'rfa-tournaments', id: tid, depth: 0, overrideAccess: true })
+  const { totalDocs: taken } = await p.count({ collection: 'tournament-invites', where: { squad: { equals: id }, status: { in: ['accepted', 'paid'] } }, overrideAccess: true })
+  const size = limit ?? t.squadSize ?? 10
+  if (size < taken) go(back, 'error', `${taken} players have already accepted — the squad size can’t be less than ${taken}. Withdraw a player first.`)
+  const coaches = fd.getAll('coaches').map(Number).filter(Boolean)
+  await p.update({ collection: 'tournament-squads', id, overrideAccess: true, data: { name, birthYears: years, limit: limit || null, coaches } })
+  // Keep the squad's team page in step (name, coaches, tournament info) — created the first time
+  const { ensureTournamentTeam } = await import('@/tournaments/service')
+  await ensureTournamentTeam(p, id)
+  revalidatePath(`/management/tournaments/${tid}`)
+  go(back, 'done', `${name} saved.`)
+}
+
+/** Remove a squad nobody has been invited to. */
+export async function deleteSquad(fd: FormData) {
+  const tid = Number(fd.get('tournament'))
+  const id = Number(fd.get('squad'))
+  const back = `/management/tournaments/${tid}`
+  if (!(await managementOrNull())) go(`${back}?squad=${id}`, 'error', 'Management only.')
+  const p = await payload()
+  const { totalDocs } = await p.count({ collection: 'tournament-invites', where: { squad: { equals: id } }, overrideAccess: true })
+  if (totalDocs) go(`${back}?squad=${id}`, 'error', 'Players have been invited to this squad — withdraw them instead of removing the squad.')
+  await p.delete({ collection: 'tournament-squads', id, overrideAccess: true })
+  revalidatePath(back)
+  go(back, 'done', 'Squad removed.')
+}
+
+/** Turn a squad's join link on or off. */
+export async function joinLinkAction(fd: FormData) {
+  const tid = Number(fd.get('tournament'))
+  const id = Number(fd.get('squad'))
+  const back = `/management/tournaments/${tid}?squad=${id}`
+  if (!(await managementOrNull())) go(back, 'error', 'Management only.')
+  const open = fd.get('open') === 'on'
+  const { setJoinLink } = await import('@/tournaments/service')
+  await setJoinLink(await payload(), id, open)
+  revalidatePath(`/management/tournaments/${tid}`)
+  go(back, 'done', open ? 'Join link is on — copy it and share it with the group.' : 'Join link turned off — the link no longer works.')
+}

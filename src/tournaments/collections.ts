@@ -39,6 +39,12 @@ export const TournamentSquads: CollectionConfig = {
     { name: 'name', type: 'text', required: true, admin: { placeholder: 'U11 Squad A' } },
     { name: 'birthYears', label: 'Years of birth', type: 'number', hasMany: true, admin: { description: 'Used to suggest players' } },
     { name: 'limit', label: 'Squad size (blank = the tournament’s)', type: 'number', min: 1, max: 40 },
+    { name: 'coaches', type: 'relationship', relationTo: 'users', hasMany: true, admin: { description: 'Coaches/managers of the squad’s team page (notices, fixtures, Team Chat)' } },
+    { name: 'team', label: 'Team page', type: 'relationship', relationTo: 'teams', admin: { readOnly: true, description: 'Created automatically; confirmed players are added to it' } },
+    { type: 'row', fields: [
+      { name: 'joinOpen', label: 'Join link on', type: 'checkbox', defaultValue: false, admin: { description: 'Families with the link can add their player (until the squad is full or the RSVP deadline)' } },
+      { name: 'joinToken', type: 'text', unique: true, index: true, admin: { hidden: true } },
+    ] },
   ],
 }
 
@@ -50,6 +56,18 @@ export const TournamentInvites: CollectionConfig = {
   admin: { group: 'Foundation Academy', useAsTitle: 'playerName', defaultColumns: ['playerName', 'squad', 'status', 'invitedAt'] },
   access: { read: isStaff, create: isStaff, update: isStaff, delete: isStaff },
   indexes: [{ fields: ['squad', 'participant'], unique: true }],
+  hooks: {
+    afterChange: [
+      async ({ doc, previousDoc, req }) => {
+        if (doc.status === previousDoc?.status) return doc
+        if (doc.status === 'paid' || previousDoc?.status === 'paid') {
+          const { syncInviteTeam } = await import('./service')
+          await syncInviteTeam(req.payload, doc).catch((e) => req.payload.logger.error({ err: e, msg: `Tournament team page for invite ${doc.id} failed` }))
+        }
+        return doc
+      },
+    ],
+  },
   fields: [
     { name: 'tournament', type: 'relationship', relationTo: 'rfa-tournaments', required: true, index: true },
     { name: 'squad', type: 'relationship', relationTo: 'tournament-squads', required: true, index: true },

@@ -3516,6 +3516,19 @@ export interface TournamentSquad {
    */
   birthYears?: number[] | null;
   limit?: number | null;
+  /**
+   * Coaches/managers of the squad’s team page (notices, fixtures, Team Chat)
+   */
+  coaches?: (number | User)[] | null;
+  /**
+   * Created automatically; confirmed players are added to it
+   */
+  team?: (number | null) | Team;
+  /**
+   * Families with the link can add their player (until the squad is full or the RSVP deadline)
+   */
+  joinOpen?: boolean | null;
+  joinToken?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -6632,6 +6645,10 @@ export interface TournamentSquadsSelect<T extends boolean = true> {
   name?: T;
   birthYears?: T;
   limit?: T;
+  coaches?: T;
+  team?: T;
+  joinOpen?: T;
+  joinToken?: T;
   updatedAt?: T;
   createdAt?: T;
 }
