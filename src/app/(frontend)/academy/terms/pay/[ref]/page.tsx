@@ -32,7 +32,7 @@ export default async function TermPayPage({ params, searchParams }: { params: Pr
   }
   const { reg, program, slot, pairSlot } = data
   const nights = pairSlot ? 2 : 1
-  const rate = nightRate(program, nights)
+  const rate = nightRate(program, nights, slot)
   const quote = slot ? termQuote(slot, program, rate) : null
   const quote2 = pairSlot ? termQuote(pairSlot, program, rate) : null
   const sessions = quote?.sessions ?? []

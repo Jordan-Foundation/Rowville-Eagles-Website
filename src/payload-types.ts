@@ -1270,11 +1270,47 @@ export interface Program {
    * Start and end dates are taken from this term automatically.
    */
   academyTerm?: (number | null) | AcademyTerm;
-  pricingMode?: ('per-session' | 'per-term') | null;
+  pricingMode?: ('per-session' | 'per-term' | 'age-groups') | null;
   /**
    * Late joiners pay pro-rata: term price × sessions left ÷ sessions in the term. Age groups with one training time pay half.
    */
   termPrice?: number | null;
+  /**
+   * Players are placed by year of birth. Each group’s days and times are its training times. Prices are per session; a term costs the price × the sessions on the days chosen. New prices only apply to new bookings.
+   */
+  ageGroups?:
+    | {
+        /**
+         * e.g. U7, U8 & U9
+         */
+        label: string;
+        birthYears: number[];
+        /**
+         * Links training times to this group
+         */
+        key?: string | null;
+        price1?: number | null;
+        price2?: number | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Dates with no training (e.g. public holidays). Session counts and term prices leave them out.
+   */
+  noSessionDates?:
+    | {
+        date: string;
+        /**
+         * e.g. Labour Day
+         */
+        reason?: string | null;
+        /**
+         * Age group keys, e.g. u7
+         */
+        groups?: string[] | null;
+        id?: string | null;
+      }[]
+    | null;
   /**
    * The four Academy term programs (in order)
    */
@@ -1649,6 +1685,10 @@ export interface AcademyTermSlot {
   previousEndUntil?: string | null;
   venue?: string | null;
   /**
+   * The term’s age group (its key, e.g. u7). Years of birth then come from the group.
+   */
+  ageGroup?: string | null;
+  /**
    * e.g. 2017, 2018. Mini Ballers: leave empty — filled in for ages 2–5 (age is checked from the date of birth when booking).
    */
   birthYears: number[];
@@ -1836,6 +1876,12 @@ export interface AcademyRegistration {
    */
   playingBirthYear?: number | null;
   amount?: number | null;
+  /**
+   * Kept as booked — later price changes don’t change it
+   */
+  pricePerSession?: number | null;
+  sessionCount?: number | null;
+  ageGroup?: string | null;
   moves?:
     | {
         from?: string | null;
@@ -5099,6 +5145,7 @@ export interface AcademyTermSlotsSelect<T extends boolean = true> {
   previousEndTime?: T;
   previousEndUntil?: T;
   venue?: T;
+  ageGroup?: T;
   birthYears?: T;
   capacity?: T;
   active?: T;
@@ -5140,6 +5187,9 @@ export interface AcademyRegistrationsSelect<T extends boolean = true> {
   birthYear?: T;
   playingBirthYear?: T;
   amount?: T;
+  pricePerSession?: T;
+  sessionCount?: T;
+  ageGroup?: T;
   moves?:
     | T
     | {
@@ -5987,6 +6037,24 @@ export interface ProgramsSelect<T extends boolean = true> {
   academyTerm?: T;
   pricingMode?: T;
   termPrice?: T;
+  ageGroups?:
+    | T
+    | {
+        label?: T;
+        birthYears?: T;
+        key?: T;
+        price1?: T;
+        price2?: T;
+        id?: T;
+      };
+  noSessionDates?:
+    | T
+    | {
+        date?: T;
+        reason?: T;
+        groups?: T;
+        id?: T;
+      };
   yearPrograms?: T;
   discountPct?: T;
   opensAt?: T;

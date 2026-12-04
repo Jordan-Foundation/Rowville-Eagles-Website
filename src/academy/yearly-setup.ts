@@ -134,15 +134,18 @@ export async function publishSetup(p: Payload, year: number, actorId?: number | 
       continue
     }
     const prev = await previousProgram(p, year - 1, n)
-    const copy = prev ? pickProgram(prev) : {}
+    const copy: Partial<ReturnType<typeof pickProgram>> = prev ? pickProgram(prev) : {}
     const program = await p.create({
       collection: 'programs',
       data: {
         brand: 'academy',
         summary: 'Weekly Foundation Academy training in small groups, with an individual development plan and end-of-term review.',
         ...copy,
-        // Terms 1 and 4: $400 for the term (2 sessions a week); Terms 2 and 3: $25 a session
-        ...(prev ? {} : n === 1 || n === 4 ? { pricingMode: 'per-term', termPrice: 400 } : { pricingMode: 'per-session', pricePerSession: 25 }),
+        // Every term: per session, by age group (copied from last year's matching term, a year older)
+        pricingMode: 'age-groups',
+        pricePerSession: copy.pricePerSession ?? 25,
+        twoNightPricePerSession: copy.twoNightPricePerSession ?? 20,
+        ageGroups: (prev?.ageGroups ?? []).map((g) => ({ key: g.key, label: g.label, birthYears: (g.birthYears ?? []).map((y) => y + 1), price1: g.price1, price2: g.price2 })),
         title: `Academy Term ${n} ${year}`,
         slug: await uniqueSlug(p, `academy-term-${n}-${year}`),
         type: 'academy-term',
@@ -160,7 +163,7 @@ export async function publishSetup(p: Payload, year: number, actorId?: number | 
         await p.create({
           collection: 'academy-term-slots',
           data: {
-            program: program.id, weekday: s.weekday, startTime: s.startTime, endTime: s.endTime, venue: s.venue, birthYears: (s.birthYears ?? []).map((y) => y + 1),
+            program: program.id, weekday: s.weekday, startTime: s.startTime, endTime: s.endTime, venue: s.venue, birthYears: (s.birthYears ?? []).map((y) => y + 1), ageGroup: s.ageGroup,
             capacity: s.capacity, active: s.active, coaches: (s.coaches ?? []).map(idOf).filter(Boolean) as number[],
             groups: (s.groups ?? []).map((g) => ({ name: g.name, coaches: (g.coaches ?? []).map(idOf).filter(Boolean) as number[] })),
           } as never,
@@ -194,8 +197,8 @@ export async function publishSetup(p: Payload, year: number, actorId?: number | 
 }
 
 function pickProgram(prev: Program) {
-  const { brand, summary, description, ageRange, scheduleNote, location, capacity, minAge, maxAge, pricePerSession, twoNightPricePerSession, trialPrice, whatToBring, dropOffPickUp, priceNote, payee, visibility, pricingMode, termPrice } = prev as Program & { trialPrice?: number | null }
-  return { brand, summary, description, ageRange, scheduleNote, location, capacity, minAge, maxAge, pricePerSession, twoNightPricePerSession, trialPrice, whatToBring, dropOffPickUp, priceNote, payee, visibility, pricingMode, termPrice }
+  const { brand, summary, description, ageRange, scheduleNote, location, capacity, minAge, maxAge, pricePerSession, twoNightPricePerSession, trialPrice, whatToBring, dropOffPickUp, priceNote, payee, visibility } = prev as Program & { trialPrice?: number | null }
+  return { brand, summary, description, ageRange, scheduleNote, location, capacity, minAge, maxAge, pricePerSession, twoNightPricePerSession, trialPrice, whatToBring, dropOffPickUp, priceNote, payee, visibility }
 }
 
 /** Years already published. */

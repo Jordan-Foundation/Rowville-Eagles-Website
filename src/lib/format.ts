@@ -19,7 +19,9 @@ export const programPriceLabel = (p: { type?: string | null; price?: number | nu
     ? `${formatAUD(p.pricePerSession)} / session${p.twoNightPricePerSession != null ? ` · 2 nights ${formatAUD(p.twoNightPricePerSession)}` : ''}`
     : formatAUD(p.price ?? 0)
 
-type Priced = { type?: string | null; price?: number | null; pricePerSession?: number | null; twoNightPricePerSession?: number | null; fullCampPrice?: number | null; dayPrice?: number | null; pricingMode?: string | null; termPrice?: number | null; discountPct?: number | null }
+type Priced = { type?: string | null; price?: number | null; pricePerSession?: number | null; twoNightPricePerSession?: number | null; fullCampPrice?: number | null; dayPrice?: number | null; pricingMode?: string | null; termPrice?: number | null; discountPct?: number | null; ageGroups?: { label?: string | null; price1?: number | null; price2?: number | null }[] | null }
+/** Age groups with their own prices (terms from Term 1 2027). */
+const groupPrices = (p: Priced) => (p.type === 'academy-term' && p.pricingMode === 'age-groups' ? (p.ageGroups ?? []).filter((g) => g.price1 != null) : [])
 const perSession = (p: Priced) => p.pricePerSession != null && (p.type === 'academy-term' || p.type === 'toddler')
 
 /**
@@ -31,6 +33,11 @@ export function cardPrice(p: Priced): { from: boolean; amount: number; unit: str
   if (p.type === 'holiday-camp' && p.dayPrice != null) return { from: true, amount: p.dayPrice, unit: '/ day' }
   if (p.type === 'academy-term' && p.pricingMode === 'per-term') return { from: false, amount: p.termPrice ?? 400, unit: '/ term' }
   if (p.type === 'academy-year') return { from: true, amount: p.price ?? 0, unit: '/ year' }
+  const groups = groupPrices(p)
+  if (groups.length) {
+    const options = groups.flatMap((g) => [g.price1!, ...(g.price2 != null ? [g.price2] : [])])
+    return { from: new Set(options).size > 1, amount: Math.min(...options), unit: '/ session' }
+  }
   if (perSession(p)) {
     const options = [p.pricePerSession!, ...(p.type === 'academy-term' && p.twoNightPricePerSession != null ? [p.twoNightPricePerSession] : [])]
     const amount = Math.min(...options)
@@ -44,6 +51,8 @@ export function priceBreakdown(p: Priced): { label: string; price: string }[] {
   if (p.type === 'academy-term' && p.pricingMode === 'per-term') return [{ label: '2 sessions a week', price: `${formatAUD(p.termPrice ?? 400)} for the term` }, { label: 'Joining late', price: 'pro-rata' }]
   if (p.type === 'academy-year') return [{ label: 'All four terms', price: `${p.discountPct ?? 10}% off` }, { label: 'Paid', price: 'once, upfront' }]
   if (p.type === 'holiday-camp' && p.dayPrice != null) return [{ label: 'Full camp', price: formatAUD(p.fullCampPrice ?? p.price ?? 0) }, { label: 'Single day', price: `${formatAUD(p.dayPrice)} / day` }]
+  const groups = groupPrices(p)
+  if (groups.length) return groups.map((g) => ({ label: g.label ?? '', price: `${formatAUD(g.price1!)} / session${g.price2 != null ? ` · 2 a week ${formatAUD(g.price2)}` : ''}` }))
   if (!perSession(p)) return []
   const rows = [{ label: p.type === 'academy-term' ? '1 night a week' : 'Per session', price: `${formatAUD(p.pricePerSession!)} / session` }]
   if (p.type === 'academy-term' && p.twoNightPricePerSession != null) rows.push({ label: '2 nights a week', price: `${formatAUD(p.twoNightPricePerSession)} / session` })

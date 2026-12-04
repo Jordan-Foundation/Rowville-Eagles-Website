@@ -44,6 +44,17 @@ export const Programs: CollectionConfig = {
   hooks: {
     afterChange: [
       refreshAfterChange,
+      // An age group's years of birth changed: its training times follow (no family emails — times are unchanged)
+      async ({ doc, previousDoc, operation, req }) => {
+        if (operation !== 'update' || doc.type !== 'academy-term') return doc
+        const before = new Map(((previousDoc?.ageGroups ?? []) as { key?: string | null; birthYears?: number[] | null }[]).map((g) => [g.key, (g.birthYears ?? []).join(',')]))
+        const changed = ((doc.ageGroups ?? []) as { key?: string | null; birthYears?: number[] | null }[]).filter((g) => g.key && before.has(g.key) && before.get(g.key) !== (g.birthYears ?? []).join(','))
+        for (const g of changed) {
+          const { docs } = await req.payload.find({ collection: 'academy-term-slots', where: { program: { equals: doc.id }, ageGroup: { equals: g.key } }, limit: 100, depth: 0, pagination: false, overrideAccess: true, req })
+          for (const s of docs) await req.payload.update({ collection: 'academy-term-slots', id: s.id, data: { birthYears: g.birthYears ?? [] }, overrideAccess: true, req, context: { skipNotify: true, skipLengthRule: true } })
+        }
+        return doc
+      },
       // An Academy term opening for registrations gets its "registrations are open" announcement
       async ({ doc, previousDoc, operation, req }) => {
         if (operation !== 'update' || doc.type !== 'academy-term' || doc.status !== 'open' || previousDoc?.status === 'open') return doc
@@ -91,6 +102,22 @@ export const Programs: CollectionConfig = {
               if (est) data.price = est.total
             } catch { /* estimate only */ }
           }
+        }
+        // Age groups: a stable key each (links training times), years of birth in one group only; no-session dates at local midnight
+        if (type === 'academy-term' && Array.isArray(data.ageGroups)) {
+          const { keyFromLabel, ageGroupWarnings } = await import('../academy/terms/age-groups')
+          const used = new Set<string>()
+          for (const g of data.ageGroups as { key?: string | null; label?: string | null; birthYears?: number[] | null }[]) {
+            let key = g.key || keyFromLabel(g.label ?? '')
+            for (let n = 2; used.has(key); n++) key = `${g.key || keyFromLabel(g.label ?? '')}-${n}`
+            used.add(key)
+            g.key = key
+          }
+          const clash = ageGroupWarnings((data.ageGroups as { label: string; birthYears: number[] }[]).map((g) => ({ label: g.label, birthYears: (g.birthYears ?? []).map(Number) }))).find((w) => w.includes(' in both '))
+          if (clash) throw new APIError(clash, 400, undefined, true)
+        }
+        if (type === 'academy-term' && Array.isArray(data.noSessionDates)) {
+          for (const n of data.noSessionDates as { date?: string | null }[]) if (n?.date) n.date = localToUtc(localYmd(new Date(n.date)), '00:00').toISOString()
         }
         // Academy group terms are priced per session (default $25)
         if (type === 'academy-term' && data.pricePerSession == null && !originalDoc?.id) data.pricePerSession = 25
@@ -321,13 +348,61 @@ export const Programs: CollectionConfig = {
           name: 'pricingMode',
           label: 'Pricing',
           type: 'select',
-          defaultValue: 'per-session',
+          defaultValue: 'age-groups',
           options: [
             { label: 'Per session (e.g. Terms 2 and 3: $25 a session)', value: 'per-session' },
             { label: 'Per term (e.g. Terms 1 and 4: $400, 2 sessions a week, pro-rata)', value: 'per-term' },
+            { label: 'Per session, by age group (from Term 1 2027)', value: 'age-groups' },
           ],
         },
         { name: 'termPrice', label: 'Term price (AUD, 2 sessions a week)', type: 'number', min: 0, admin: { condition: (d) => d?.pricingMode === 'per-term', description: 'Late joiners pay pro-rata: term price × sessions left ÷ sessions in the term. Age groups with one training time pay half.' } },
+      ],
+    },
+    {
+      name: 'ageGroups',
+      label: 'Age groups',
+      type: 'array',
+      admin: {
+        condition: (d) => d?.type === 'academy-term',
+        description: 'Players are placed by year of birth. Each group’s days and times are its training times. Prices are per session; a term costs the price × the sessions on the days chosen. New prices only apply to new bookings.',
+        initCollapsed: true,
+      },
+      fields: [
+        {
+          type: 'row',
+          fields: [
+            { name: 'label', type: 'text', required: true, admin: { description: 'e.g. U7, U8 & U9' } },
+            { name: 'birthYears', label: 'Years of birth', type: 'number', hasMany: true, required: true },
+            { name: 'key', type: 'text', admin: { readOnly: true, description: 'Links training times to this group' } },
+          ],
+        },
+        {
+          type: 'row',
+          fields: [
+            { name: 'price1', label: '1 a week (AUD per session)', type: 'number', min: 0 },
+            { name: 'price2', label: '2 a week (AUD per session)', type: 'number', min: 0 },
+          ],
+        },
+      ],
+    },
+    {
+      name: 'noSessionDates',
+      label: 'No-session dates',
+      type: 'array',
+      admin: {
+        condition: (d) => d?.type === 'academy-term',
+        description: 'Dates with no training (e.g. public holidays). Session counts and term prices leave them out.',
+        initCollapsed: true,
+      },
+      fields: [
+        {
+          type: 'row',
+          fields: [
+            { name: 'date', type: 'date', required: true, admin: { date: { pickerAppearance: 'dayOnly', displayFormat: 'EEE d MMM yyyy' } } },
+            { name: 'reason', type: 'text', admin: { description: 'e.g. Labour Day' } },
+            { name: 'groups', label: 'Age groups (blank = all)', type: 'text', hasMany: true, admin: { description: 'Age group keys, e.g. u7' } },
+          ],
+        },
       ],
     },
     {
