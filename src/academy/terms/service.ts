@@ -76,7 +76,7 @@ export class TermClosedError extends Error {
 export const quoteLabel = (q: ReturnType<typeof termQuote>) => (q.perSession !== null ? `${q.count} sessions × ${formatAUD(q.perSession)} = ${formatAUD(q.total)}` : formatAUD(q.total))
 
 /** Rate for one or two nights a week. */
-export const nightRate = (program: Pick<Program, 'pricePerSession' | 'twoNightPricePerSession' | 'price'> & Partial<Pick<Program, 'pricingMode' | 'ageGroups'>>, nights: 1 | 2, slot?: Pick<AcademyTermSlot, 'birthYears' | 'ageGroup'> | null) => {
+export const nightRate = (program: Pick<Program, 'pricePerSession' | 'twoNightPricePerSession' | 'price'> & Partial<Pick<Program, 'pricingMode' | 'ageGroups'>>, nights: 1 | 2, slot?: { birthYears?: number[] | null; ageGroup?: string | null } | null) => {
   // Terms with age groups: the slot's age group sets the price (1 or 2 a week)
   if (slot && usesAgeGroupPricing(program)) {
     const g = groupOfSlot(ageGroupsOf(program, [slot]), slot)
@@ -86,7 +86,7 @@ export const nightRate = (program: Pick<Program, 'pricePerSession' | 'twoNightPr
 }
 
 /** The price per session, sessions and age group to keep on a registration (as booked). */
-export function asBooked(program: Parameters<typeof nightRate>[0], slot: Pick<AcademyTermSlot, 'birthYears' | 'ageGroup'>, quote: { perSession: number | null; count: number }) {
+export function asBooked(program: Parameters<typeof nightRate>[0], slot: { birthYears?: number[] | null; ageGroup?: string | null }, quote: { perSession: number | null; count: number }) {
   const g = usesAgeGroupPricing(program) ? groupOfSlot(ageGroupsOf(program, [slot]), slot) : null
   return { pricePerSession: quote.perSession, sessionCount: quote.count, ageGroup: g?.label ?? null }
 }
