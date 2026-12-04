@@ -11,6 +11,7 @@ import { spotsLeft, timeRange, TERM_MIN_SESSIONS, type TermDates } from './slots
 export type SlotOption = {
   id: number
   weekday: Weekday
+  startTime: string
   time: string
   venue: string | null
   remaining: number | null
@@ -51,7 +52,7 @@ export function termOptions(program: OptionsProgram, slots: GroupSlot[], taken: 
         .map((s): SlotOption => {
           const c = counts.get(s.id)!
           const remaining = spotsLeft(s, taken.get(s.id) ?? 0)
-          return { id: s.id, weekday, time: timeRange(s), venue: s.venue ?? null, remaining, full: remaining === 0, bookable: c.left >= TERM_MIN_SESSIONS, all: c.all, left: c.left, dates: c.dates.filter((d) => d >= localYmd(now)), skipped: c.skipped }
+          return { id: s.id, weekday, startTime: s.startTime, time: timeRange(s), venue: s.venue ?? null, remaining, full: remaining === 0, bookable: c.left >= TERM_MIN_SESSIONS, all: c.all, left: c.left, dates: c.dates.filter((d) => d >= localYmd(now)), skipped: c.skipped }
         })
       return { weekday, slots: opts, full: opts.every((o) => o.full) }
     })

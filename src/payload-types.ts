@@ -1914,6 +1914,9 @@ export interface AcademyRegistration {
   participant?: (number | null) | Participant;
   booking?: (number | null) | Booking;
   fullYear?: boolean | null;
+  yearPick?: ('waiting' | 'picked' | 'auto' | 'to-place') | null;
+  pickOpenedAt?: string | null;
+  pickRemindedAt?: string | null;
   offeredAt?: string | null;
   offerExpiresAt?: string | null;
   paidAt?: string | null;
@@ -5242,6 +5245,9 @@ export interface AcademyRegistrationsSelect<T extends boolean = true> {
   participant?: T;
   booking?: T;
   fullYear?: T;
+  yearPick?: T;
+  pickOpenedAt?: T;
+  pickRemindedAt?: T;
   offeredAt?: T;
   offerExpiresAt?: T;
   paidAt?: T;

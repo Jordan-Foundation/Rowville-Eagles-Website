@@ -12,6 +12,7 @@ import { ensureAccount, findOrCreateParticipant } from '@/lib/accounts'
 import { createTermBooking, emailInterest, existingRegistration, programSlots, slotTaken, TermClosedError } from '@/academy/terms/service'
 import { optionForYear, termOptions, validChoice } from '@/academy/terms/booking-options'
 import { bookableTerms } from '@/academy/terms/book-flow'
+import { createYearBooking, fullYearFor } from '@/academy/terms/year-flow'
 
 export type FlowChild = {
   participantId?: number | null
@@ -24,6 +25,8 @@ export type FlowChild = {
   emergencyName: string
   emergencyPhone: string
   photoConsent?: boolean
+  /** Full year: these are the Term 1 days (2 a week); Terms 2–4 are picked before each term */
+  fullYear?: boolean
 }
 export type FlowInput = {
   program: number
@@ -55,6 +58,8 @@ export async function bookFlow(input: FlowInput): Promise<FlowResult> {
   if (!program) return { error: 'Bookings for this term have closed.' }
   const [slots, taken] = await Promise.all([programSlots(p, program.id), slotTaken(p, program.id)])
   const options = termOptions(program, slots, taken)
+  const year = children.some((c) => c.fullYear) && !input.waitlist ? await fullYearFor(p, program) : null
+  if (children.some((c) => c.fullYear) && !input.waitlist && !year) return { error: 'The full year isn’t available right now — please choose a term instead.' }
 
   // Who's booking: the signed-in parent, or a new family account (made before paying)
   const { user } = await p.auth({ headers: await headers() })
@@ -91,6 +96,7 @@ export async function bookFlow(input: FlowInput): Promise<FlowResult> {
     }
     const v = validChoice(group, (c.slotIds ?? []).map(Number))
     if (!v.ok) return { error: v.reason, code: v.reason.includes('filled') ? 'full' : undefined, child: i }
+    if (c.fullYear && (v.slots.length !== 2 || !group.twoAWeek)) return { error: `The full year is 2 sessions a week in Term 1 — please choose a pair of days for ${first}.`, child: i }
     if (!s(c.emergencyName) || !s(c.emergencyPhone, 40)) return { error: `Please add an emergency contact for ${first}.`, child: i }
     // Two children on the last place of a day
     const need = new Map<number, number>()
@@ -98,6 +104,12 @@ export async function bookFlow(input: FlowInput): Promise<FlowResult> {
     for (const sl of v.slots) if (sl.remaining !== null && (need.get(sl.id) ?? 0) + 1 > sl.remaining) return { error: `Sorry, ${sl.weekday} only has ${sl.remaining} place${sl.remaining === 1 ? '' : 's'} left.`, code: 'full', child: i }
     const ex = await existingRegistration(p, program.id, { firstName: first, lastName: last, dateOfBirth: dob })
     if (ex && (ex.status === 'paid' || ex.status === 'offered')) return { error: ex.status === 'paid' ? `${first} is already booked for ${program.title}.` : `We’ve already offered ${first} a place — use the link in your email to confirm and pay.`, child: i }
+    if (c.fullYear && year) {
+      for (const t of year.terms.slice(1)) {
+        const later = await existingRegistration(p, t.id, { firstName: first, lastName: last, dateOfBirth: dob })
+        if (later && (later.status === 'paid' || later.status === 'offered')) return { error: `${first} is already booked for ${t.title} — book ${program.title} on its own instead.`, child: i }
+      }
+    }
     checked.push({ c, first, last, dob, group, slots: v.slots })
   }
 
@@ -127,13 +139,23 @@ export async function bookFlow(input: FlowInput): Promise<FlowResult> {
   }
 
   // One registration per training time, one booking per child, one checkout for everyone
-  const made: Awaited<ReturnType<typeof createTermBooking>>[] = []
+  type Made = { booking: { id: number }; reference: string; payee: Awaited<ReturnType<typeof createTermBooking>>['payee']; amount: number; promo: { off: number; label: string } | null; lineItems: Awaited<ReturnType<typeof createTermBooking>>['lineItems'] }
+  const made: Made[] = []
   let lead: string | undefined
   try {
     for (const x of people) {
       const ex = await existingRegistration(p, program.id, x.player)
       if (ex?.status === 'pending_payment') {
         for (const id of [ex.id, typeof ex.pairedWith === 'object' ? ex.pairedWith?.id : ex.pairedWith].filter(Boolean) as number[]) await p.update({ collection: 'academy-registrations', id, overrideAccess: true, data: { status: 'cancelled', notes: 'Replaced by a new booking' } })
+      }
+      if (x.c.fullYear && year) {
+        const y = await createYearBooking(p, { year: year.year, terms: year.terms, t1Group: x.group, t1Slots: x.slots, birthYear: Number(x.c.birthYear), contact, player: x.player, accountId, participantId: x.participantId ?? null, checkoutGroup: lead ?? null, referralCode: referral.code })
+        if (!lead) {
+          lead = y.reference
+          if (people.length > 1) await p.update({ collection: 'bookings', id: y.booking.id, overrideAccess: true, data: { checkoutGroup: lead } })
+        }
+        made.push(y)
+        continue
       }
       const full = slots.filter((sl) => x.slots.some((o) => o.id === sl.id)).sort((a, b) => x.slots.findIndex((o) => o.id === a.id) - x.slots.findIndex((o) => o.id === b.id))
       const regs = []
@@ -165,7 +187,7 @@ export async function bookFlow(input: FlowInput): Promise<FlowResult> {
         reference,
         email: contact.email,
         items: made.flatMap((t) => t.lineItems),
-        discount: off > 0 ? { amount: off, label: made.find((t) => t.promo)!.promo!.label } : null,
+        discount: off > 0 ? { amount: off, label: made.filter((t) => t.promo).length > 1 ? 'Discounts' : made.find((t) => t.promo)!.promo!.label } : null,
         cancelPath: `/academy/book?cancelled=1`,
       })
       if (checkout.sessionId) for (const t of made) await p.update({ collection: 'bookings', id: t.booking.id, overrideAccess: true, data: { stripeCheckoutId: checkout.sessionId } })

@@ -108,7 +108,7 @@ import * as migration_20261201_064427_import_pending_players from './20261201_06
 import * as migration_20261204_053544_tournament_join_link from './20261204_053544_tournament_join_link';
 import * as migration_20261204_061108_tournament_team_pages from './20261204_061108_tournament_team_pages';
 import * as migration_20261204_110635_academy_age_groups from './20261204_110635_academy_age_groups';
-import * as migration_20261204_123658_academy_booking_flow from './20261204_123658_academy_booking_flow';
+import * as migration_20261204_124712_academy_booking_flow from './20261204_124712_academy_booking_flow';
 
 export const migrations = [
   {
@@ -662,8 +662,8 @@ export const migrations = [
     name: '20261204_110635_academy_age_groups',
   },
   {
-    up: migration_20261204_123658_academy_booking_flow.up,
-    down: migration_20261204_123658_academy_booking_flow.down,
-    name: '20261204_123658_academy_booking_flow'
+    up: migration_20261204_124712_academy_booking_flow.up,
+    down: migration_20261204_124712_academy_booking_flow.down,
+    name: '20261204_124712_academy_booking_flow'
   },
 ];

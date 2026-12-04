@@ -130,7 +130,8 @@ export async function onBookingPaid(payload: Payload, booking: Booking) {
     const byTerm = new Map<string, string[]>()
     for (const r of regs) {
       const title = typeof r.program === 'object' ? r.program.title : 'Term'
-      const slot = r.slot && typeof r.slot === 'object' ? `${r.slot.weekday} ${r.slot.startTime}–${r.slot.endTime}` : 'time to be confirmed — we’ll email you'
+      const opens = r.yearPick === 'waiting' && typeof r.program === 'object' && r.program.startDate ? new Date(new Date(r.program.startDate).getTime() - 28 * 86_400_000).toISOString() : null
+      const slot = r.slot && typeof r.slot === 'object' ? `${r.slot.weekday} ${r.slot.startTime}–${r.slot.endTime}` : opens ? `${r.nights === '2' ? '2 days' : '1 day'} a week — you’ll choose from ${formatDate(opens, { weekday: 'short', day: 'numeric', month: 'short' })}` : 'time to be confirmed — we’ll email you'
       byTerm.set(title, [...(byTerm.get(title) ?? []), slot])
     }
     termRows = [...byTerm.entries()].map(([t, s]) => [t, s.join(' + ')] as [string, string])

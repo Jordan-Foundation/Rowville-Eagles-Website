@@ -4819,6 +4819,25 @@
           "notNull": false,
           "default": false
         },
+        "year_pick": {
+          "name": "year_pick",
+          "type": "enum_academy_registrations_year_pick",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pick_opened_at": {
+          "name": "pick_opened_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pick_reminded_at": {
+          "name": "pick_reminded_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "offered_at": {
           "name": "offered_at",
           "type": "timestamp(3) with time zone",
@@ -5005,6 +5024,21 @@
           "columns": [
             {
               "expression": "booking_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "academy_registrations_year_pick_idx": {
+          "name": "academy_registrations_year_pick_idx",
+          "columns": [
+            {
+              "expression": "year_pick",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -41150,6 +41184,16 @@
         "2"
       ]
     },
+    "public.enum_academy_registrations_year_pick": {
+      "name": "enum_academy_registrations_year_pick",
+      "schema": "public",
+      "values": [
+        "waiting",
+        "picked",
+        "auto",
+        "to-place"
+      ]
+    },
     "public.enum_pdr_stages_scoring": {
       "name": "enum_pdr_stages_scoring",
       "schema": "public",
@@ -42796,6 +42840,6 @@
     "tables": {},
     "columns": {}
   },
-  "id": "22a09cf3-08c8-4d03-a6c7-8bbf0a496a33",
+  "id": "7863a799-5017-42c4-a988-6c54a20104ec",
   "prevId": "00000000-0000-0000-0000-000000000000"
 }

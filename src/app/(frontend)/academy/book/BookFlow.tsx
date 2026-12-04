@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import type { FlowData } from '@/academy/terms/book-flow'
+import type { FlowYear } from '@/academy/terms/year-flow'
 import type { DayOption, GroupOption, SlotOption } from '@/academy/terms/booking-options'
 import { PolicyLink } from '@/components/PolicyLink'
 import { bookFlow, type FlowChild, type FlowResult } from './actions'
@@ -23,8 +24,10 @@ type Draft = {
   emergencyPhone: string
   photoConsent: boolean
   waitlist: boolean
+  /** Full year: 2 a week in Terms 1 & 4 (these are the Term 1 days), 1 a week in Terms 2 & 3 */
+  fullYear: boolean
 }
-const blank = (): Draft => ({ kidId: null, birthYear: null, perWeek: null, days: [], slotIds: {}, firstName: '', lastName: '', dob: '', medical: '', emergencyName: '', emergencyPhone: '', photoConsent: false, waitlist: false })
+const blank = (): Draft => ({ kidId: null, birthYear: null, perWeek: null, days: [], slotIds: {}, firstName: '', lastName: '', dob: '', medical: '', emergencyName: '', emergencyPhone: '', photoConsent: false, waitlist: false, fullYear: false })
 
 const aud = (n: number) => n.toLocaleString('en-AU', { style: 'currency', currency: 'AUD', minimumFractionDigits: n % 1 ? 2 : 0 })
 const fmt = (ymd: string, o: Intl.DateTimeFormatOptions) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString('en-AU', { ...o, timeZone: 'UTC' })
@@ -47,11 +50,27 @@ const slotFor = (g: GroupOption, d: Draft, day: string): SlotOption | null => {
 }
 const chosenSlots = (g: GroupOption, d: Draft) => d.days.map((day) => slotFor(g, d, day)).filter(Boolean) as SlotOption[]
 const priceFor = (g: GroupOption, n: 1 | 2) => (n === 2 ? (g.price2 ?? g.price1) : g.price1) ?? 0
-const quote = (g: GroupOption, d: Draft) => {
+const r2 = (n: number) => Math.round(n * 100) / 100
+/** Term 1 (or the whole year) for this child's choices. */
+const quote = (g: GroupOption, d: Draft, fy?: FlowYear | null) => {
   const slots = chosenSlots(g, d)
   const per = priceFor(g, (d.perWeek ?? 1) as 1 | 2)
   const count = slots.reduce((n, s) => n + s.left, 0)
-  return { per, count, total: Math.round(per * count * 100) / 100, slots }
+  const term = r2(per * count)
+  const later = d.fullYear ? (fy?.groups[g.key] ?? null) : null
+  if (!later || !fy) return { per, count, total: term, slots, year: null }
+  const sum = r2(term + later.reduce((n, c) => n + c.amount, 0))
+  const total = r2(sum * (1 - fy.pct / 100))
+  return { per, count, total, slots, year: { term, later, sum, saving: r2(sum - total), pct: fy.pct } }
+}
+/** The year price range for the card (Term 1 depends on the pair). */
+const yearRange = (g: GroupOption, fy: FlowYear) => {
+  const later = fy.groups[g.key]
+  const r = range(g, 2)
+  if (!later || !r) return null
+  const rest = later.reduce((n, c) => n + c.amount, 0)
+  const at = (n: number) => r2((r.per * n + rest) * (1 - fy.pct / 100))
+  return { lo: at(r.lo), hi: at(r.hi), saving: r2((r.per * r.hi + rest) * (fy.pct / 100)) }
 }
 /** Lowest and highest term totals for 1 or 2 a week (days can differ when a no-session date falls on one). */
 const range = (g: GroupOption, n: 1 | 2) => {
@@ -121,11 +140,12 @@ export function BookFlow({ data, preview = false, contactHref }: { data: Open; p
     setError(null)
     setStep('perWeek')
   }
-  function pickPerWeek(n: 1 | 2) {
+  function pickPerWeek(choice: 1 | 2 | 'year') {
     if (!group) return
+    const n = choice === 'year' ? 2 : choice
     // Only one pair for this group: pre-selected
     const days = n === 2 && group.pairs.length === 1 ? [...group.pairs[0]] : []
-    update({ perWeek: n, days, slotIds: {}, waitlist: false })
+    update({ perWeek: n, days, slotIds: {}, waitlist: false, fullYear: choice === 'year' })
     setStep('days')
   }
   const needsTime = (g: GroupOption, days: string[]) => days.some((day) => (g.days.find((x) => x.weekday === day)?.slots.filter((s) => !s.full).length ?? 0) > 1)
@@ -162,7 +182,7 @@ export function BookFlow({ data, preview = false, contactHref }: { data: Open; p
   const everyone = step === 'review' && !d.waitlist ? [...basket, d] : basket
   const totals = everyone.map((x) => {
     const g = options.groups.find((gg) => gg.birthYears.includes(x.birthYear ?? 0))
-    return g ? quote(g, x).total : 0
+    return g ? quote(g, x, data.fullYear).total : 0
   })
   const grand = Math.round(totals.reduce((a, b) => a + b, 0) * 100) / 100
   const steps: Step[] = group && d.days.length && needsTime(group, d.days) ? ['who', 'perWeek', 'days', 'time', 'review'] : ['who', 'perWeek', 'days', 'review']
@@ -195,6 +215,7 @@ export function BookFlow({ data, preview = false, contactHref }: { data: Open; p
         emergencyName: x.emergencyName,
         emergencyPhone: x.emergencyPhone,
         photoConsent: x.photoConsent,
+        fullYear: x.fullYear && !x.waitlist,
       }
     })
     if (preview) {
@@ -297,7 +318,7 @@ export function BookFlow({ data, preview = false, contactHref }: { data: Open; p
               {([1, 2] as const).filter((k) => k === 1 || group.twoAWeek).map((k) => {
                 const r = range(group, k)
                 return (
-                  <button key={k} type="button" className={`${card} relative`} aria-pressed={d.perWeek === k} onClick={() => pickPerWeek(k)} disabled={!r} data-per-week={k}>
+                  <button key={k} type="button" className={`${card} relative`} aria-pressed={d.perWeek === k && !d.fullYear} onClick={() => pickPerWeek(k)} disabled={!r} data-per-week={k}>
                     {k === 2 && <span className="absolute right-3 top-3 bg-accent px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-ink">Best value</span>}
                     <span className="block font-display text-2xl font-semibold uppercase">{k} session{k === 2 ? 's' : ''} a week</span>
                     {r && (
@@ -310,6 +331,18 @@ export function BookFlow({ data, preview = false, contactHref }: { data: Open; p
                 )
               })}
             </div>
+            {data.fullYear && (() => {
+              const yr = yearRange(group, data.fullYear)
+              if (!yr) return null
+              return (
+                <button type="button" className={`${card} relative mt-3`} aria-pressed={d.fullYear} onClick={() => pickPerWeek('year')} data-per-week="year">
+                  <span className="absolute right-3 top-3 bg-accent px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-accent-ink">Save {data.fullYear.pct}%</span>
+                  <span className="block font-display text-2xl font-semibold uppercase">Full year</span>
+                  <span className="mt-2 block text-sm">2 sessions a week in Terms 1 &amp; 4, 1 a week in Terms 2 &amp; 3 · <strong>{yr.lo === yr.hi ? aud(yr.lo) : `${aud(yr.lo)}–${aud(yr.hi)}`} for the year</strong></span>
+                  <span className="mt-1 block text-xs text-muted">Pay once. Choose your Term 1 days now, and each later term’s day 4 weeks before it starts.</span>
+                </button>
+              )
+            })()}
             {!group.twoAWeek && <p className="mt-4 text-sm text-muted">This term it’s 1 session a week for {group.label}.</p>}
           </section>
         ) : (
@@ -319,7 +352,7 @@ export function BookFlow({ data, preview = false, contactHref }: { data: Open; p
 
       {step === 'days' && group && (
         <section aria-labelledby="h-days">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">{d.firstName ? `${d.firstName} · ` : ''}{group.label} · {d.perWeek} a week</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">{d.firstName ? `${d.firstName} · ` : ''}{group.label} · {d.fullYear ? 'Full year · Term 1: 2 a week' : `${d.perWeek} a week`}</p>
           <h2 id="h-days" tabIndex={-1} className="outline-none focus-visible:outline-none mt-1 font-display text-3xl font-bold uppercase">Which {d.perWeek === 2 ? 'days' : 'day'}?</h2>
           {d.perWeek === 1 ? (
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -370,7 +403,7 @@ export function BookFlow({ data, preview = false, contactHref }: { data: Open; p
           <h2 id="h-review" tabIndex={-1} className="outline-none focus-visible:outline-none font-display text-3xl font-bold uppercase">{d.waitlist ? 'Join the waitlist' : 'Review and pay'}</h2>
           {[...(d.waitlist ? [] : basket), d].map((x, i, all) => {
             const g = options.groups.find((gg) => gg.birthYears.includes(x.birthYear ?? 0))!
-            const q = quote(g, x)
+            const q = quote(g, x, data.fullYear)
             const isCurrent = i === all.length - 1
             const slots = x.waitlist ? x.days.map((day) => g.days.find((y) => y.weekday === day)!.slots[0]) : q.slots
             const dates = slots.flatMap((s) => s.dates).sort()
@@ -387,8 +420,24 @@ export function BookFlow({ data, preview = false, contactHref }: { data: Open; p
                   {!x.waitlist && <><dt className="text-muted">Sessions</dt><dd data-sessions={q.count}>{q.count} sessions × {aud(q.per)}</dd></>}
                   {skipped.length > 0 && <><dt className="text-muted">No session</dt><dd>{skipped.map((k) => `${short(k.date)}${k.note ? ` (${k.note.replace(/^No session — /, '')})` : ''}`).join(', ')}</dd></>}
                   <dt className="text-muted">Location</dt><dd>{slots[0]?.venue || term.location}</dd>
-                  {!x.waitlist && <><dt className="text-muted">Term total</dt><dd className="font-semibold" data-child-total={q.total}>{aud(q.total)}</dd></>}
+                  {!x.waitlist && !q.year && <><dt className="text-muted">Term total</dt><dd className="font-semibold" data-child-total={q.total}>{aud(q.total)}</dd></>}
                 </dl>
+                {q.year && (
+                  <div className="mt-4 border-t border-line pt-4" data-year-breakdown>
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">Full year</p>
+                    <table className="mt-2 w-full text-sm">
+                      <tbody>
+                        <tr><td className="py-1">{term.title} · {slots.map((s) => DAY_SHORT[s.weekday]).join(' & ')} · {q.count} sessions</td><td className="py-1 text-right">{aud(q.year.term)}</td></tr>
+                        {q.year.later.map((c) => (
+                          <tr key={c.termId}><td className="py-1">{c.title} · {c.perWeek} a week · up to {c.sessions} sessions{c.pickFrom ? ` · choose from ${short(c.pickFrom.slice(0, 10))}` : ''}</td><td className="py-1 text-right">{aud(c.amount)}</td></tr>
+                        ))}
+                        <tr className="text-muted"><td className="py-1">Full-year discount ({q.year.pct}%)</td><td className="py-1 text-right">−{aud(q.year.saving)}</td></tr>
+                        <tr className="font-semibold"><td className="py-1">Total for the year</td><td className="py-1 text-right" data-child-total={q.total}>{aud(q.total)}</td></tr>
+                      </tbody>
+                    </table>
+                    <p className="mt-2 text-xs text-muted">Terms 2–4 are charged at the most sessions on offer. If the day you choose has fewer, the difference comes back as account credit.</p>
+                  </div>
+                )}
                 {isCurrent && <ChildDetails d={x} signedIn={!!kid} onChange={update} />}
               </div>
             )
@@ -422,7 +471,7 @@ export function BookFlow({ data, preview = false, contactHref }: { data: Open; p
         </section>
       )}
 
-      {step !== 'who' && group && <SummaryBar group={group} d={d} total={step === 'review' && !d.waitlist ? grand : d.days.length && !d.waitlist ? quote(group, d).total : null} count={everyone.length} />}
+      {step !== 'who' && group && <SummaryBar group={group} d={d} total={step === 'review' && !d.waitlist ? grand : d.days.length && !d.waitlist ? quote(group, d, data.fullYear).total : null} count={everyone.length} />}
     </div>
   )
 }
@@ -532,7 +581,7 @@ function NewChild({ onDone }: { onDone: (c: Partial<Draft>) => void }) {
 }
 
 function SummaryBar({ group, d, total, count }: { group: GroupOption; d: Draft; total: number | null; count: number }) {
-  const parts = useMemo(() => [group.label, d.perWeek ? `${d.perWeek} a week` : null, d.days.length ? d.days.map((x) => DAY_SHORT[x]).join(' & ') : null].filter(Boolean), [group, d])
+  const parts = useMemo(() => [group.label, d.fullYear ? 'Full year' : d.perWeek ? `${d.perWeek} a week` : null, d.days.length ? d.days.map((x) => DAY_SHORT[x]).join(' & ') : null].filter(Boolean), [group, d])
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 backdrop-blur" data-summary-bar>
       <div className="container-x flex items-center justify-between gap-3 py-3 text-sm">

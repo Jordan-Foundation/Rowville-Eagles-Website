@@ -9,13 +9,14 @@ import { familyKids } from '../../lib/family-kids'
 import { programSlots, slotTaken } from './service'
 import { termOptions, type TermOptions } from './booking-options'
 import { slotSessions } from './slots'
+import { flowYear, type FlowYear } from './year-flow'
 
 export const ACADEMY_LOCATION_DEFAULT = 'Park Ridge Reserve, 208 Dandelion Drive, Rowville'
 
 export type FlowKid = { id: number; firstName: string; lastName: string; dob: string; birthYear: number | null; medical: string; emergencyName: string; emergencyPhone: string; photoConsent: boolean; booked: string | null }
 export type FlowTerm = { id: number; slug: string; title: string; startDate: string | null; endDate: string | null; location: string; noSession: { date: string; reason: string | null }[] }
 export type FlowData =
-  | { state: 'open'; term: FlowTerm; options: TermOptions; kids: FlowKid[]; signedIn: boolean; contact: { firstName: string; lastName: string; email: string; phone: string } | null; otherTerms: { slug: string; title: string }[] }
+  | { state: 'open'; term: FlowTerm; options: TermOptions; kids: FlowKid[]; signedIn: boolean; contact: { firstName: string; lastName: string; email: string; phone: string } | null; otherTerms: { slug: string; title: string }[]; fullYear: FlowYear | null }
   | { state: 'closed'; term: FlowTerm | null; opensAt: string | null }
 
 const q = { overrideAccess: true, depth: 0 } as const
@@ -68,6 +69,7 @@ export async function loadFlow(p: Payload, o: { slug?: string | null; user?: Pic
     signedIn: !!o.user,
     contact: o.user ? { firstName: o.user.firstName ?? '', lastName: o.user.lastName ?? '', email: o.user.email, phone: o.user.phone ?? '' } : null,
     otherTerms: open.filter((t) => t.id !== program.id).map((t) => ({ slug: t.slug, title: t.title })),
+    fullYear: await flowYear(p, program, options).catch((e) => (p.logger.error({ err: e, msg: 'Full-year options failed' }), null)),
   }
 }
 
