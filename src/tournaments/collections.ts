@@ -39,6 +39,10 @@ export const TournamentSquads: CollectionConfig = {
     { name: 'name', type: 'text', required: true, admin: { placeholder: 'U11 Squad A' } },
     { name: 'birthYears', label: 'Years of birth', type: 'number', hasMany: true, admin: { description: 'Used to suggest players' } },
     { name: 'limit', label: 'Squad size (blank = the tournament’s)', type: 'number', min: 1, max: 40 },
+    { type: 'row', fields: [
+      { name: 'joinOpen', label: 'Join link on', type: 'checkbox', defaultValue: false, admin: { description: 'Families with the link can add their player (until the squad is full or the RSVP deadline)' } },
+      { name: 'joinToken', type: 'text', unique: true, index: true, admin: { hidden: true } },
+    ] },
   ],
 }
 

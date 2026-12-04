@@ -268,3 +268,79 @@ export async function resolveInvitees(p: Payload, keys: string[]): Promise<numbe
   }
   return ids
 }
+
+// ── Join link (share with a group: families add their own player) ─────────────────────────────
+
+export const joinUrl = (token: string) => `${siteUrl()}/tournaments/join/${token}`
+
+/** Turn a squad's join link on (creating it the first time) or off. */
+export async function setJoinLink(p: Payload, squadId: number, open: boolean) {
+  const s = (await p.findByID({ collection: 'tournament-squads', id: squadId, ...q })) as TournamentSquad
+  const token = s.joinToken || randomBytes(12).toString('base64url')
+  return (await p.update({ ...q, collection: 'tournament-squads', id: squadId, data: { joinOpen: open, joinToken: token } })) as TournamentSquad
+}
+
+/** The squad behind a join link (null if the link doesn't exist or has been turned off). */
+export async function squadByJoinToken(p: Payload, token: string) {
+  if (!/^[A-Za-z0-9_-]{10,40}$/.test(token)) return null
+  const s = (await p.find({ ...q, collection: 'tournament-squads', where: { joinToken: { equals: token } }, limit: 1, depth: 0, pagination: false })).docs[0] as TournamentSquad | undefined
+  if (!s || !s.joinOpen) return null
+  const t = (await p.findByID({ ...q, collection: 'rfa-tournaments', id: rel(s.tournament)!, depth: 0 })) as RfaTournament
+  const { docs: list } = await p.find({ ...q, collection: 'tournament-invites', where: { squad: { equals: s.id } }, limit: 500, depth: 0, pagination: false })
+  return { s, t, list, room: openPlaces(squadLimit(t, s), list), closed: new Date(t.rsvpDeadline) < new Date() }
+}
+
+/** Pure: is this player's birth year allowed in the squad? (No years set = any.) */
+export const yearAllowed = (years: (number | null | undefined)[] | null | undefined, dob: string | null | undefined) => {
+  const ys = (years ?? []).filter((y): y is number => Boolean(y))
+  if (!ys.length) return true
+  const by = birthYearOf(dob)
+  return Boolean(by && ys.includes(by))
+}
+
+/**
+ * A family joins from the link: their player gets a place exactly as if invited and accepted (fee → payment link;
+ * no fee → confirmed). Squad size, RSVP deadline and years of birth are checked. Returns where to send them.
+ */
+export async function joinSquad(p: Payload, token: string, participantId: number, accountId: number): Promise<{ to: string; status: TournamentInvite['status'] }> {
+  const found = await squadByJoinToken(p, token)
+  if (!found) throw new TournamentError('This join link has been turned off.')
+  const { s, t, list, room, closed } = found
+  if (closed) throw new TournamentError('The RSVP deadline for this tournament has passed.')
+  const kid = (await p.findByID({ ...q, collection: 'participants', id: participantId, depth: 0, disableErrors: true })) as Participant | null
+  if (!kid || rel(kid.account) !== accountId) throw new TournamentError('Choose one of your players.')
+  if (!yearAllowed(s.birthYears, kid.dateOfBirth)) throw new TournamentError(`${s.name} is for players born in ${(s.birthYears ?? []).join(' or ')}.`)
+  const mine = list.find((i) => rel(i.participant) === kid.id)
+  if (mine && ['accepted', 'paid'].includes(mine.status)) return { to: `/tournaments/invite/${mine.token}`, status: mine.status }
+  if (!mine && room <= 0) throw new TournamentError(`Sorry — ${s.name} is full.`)
+  const inv = mine
+    ? await p.update({ ...q, collection: 'tournament-invites', id: mine.id, data: { status: 'invited', invitedAt: new Date().toISOString() } })
+    : await p.create({ ...q, collection: 'tournament-invites', data: { tournament: t.id, squad: s.id, participant: kid.id, account: accountId, playerName: `${kid.firstName} ${kid.lastName}`, birthYear: birthYearOf(kid.dateOfBirth), status: 'invited', token: randomBytes(18).toString('base64url'), invitedAt: new Date().toISOString() } })
+  try {
+    const r = await respond(p, inv.token, 'accept')
+    // Confirmation email (with the payment link if there's a fee, and an account link for new families)
+    const u = (await p.findByID({ ...q, collection: 'users', id: accountId, depth: 0 })) as User
+    const { accountLink } = await import('../lib/accounts')
+    const acct = await accountLink(p, u)
+    const first = kid.firstName
+    const paid = r.status === 'paid'
+    await sendEmail(p, {
+      to: u.email,
+      subject: paid ? `${first}’s place in ${s.name} is confirmed — ${t.name}` : `${first} has joined ${s.name} — pay to confirm`,
+      html: emailLayout('academy', [
+        { heading: paid ? `${first} is in ${s.name}` : `${first} has joined ${s.name}`, intro: paid ? `Thanks for joining from the squad link — ${first}’s place at <strong>${t.name}</strong> is confirmed.` : `Thanks for joining from the squad link. ${first}’s place at <strong>${t.name}</strong> is confirmed once the $${(t.fee ?? 0).toFixed(2)} fee is paid.`, rows: detailRows(t, s), ...(r.payUrl ? { cta: { label: `Pay $${(t.fee ?? 0).toFixed(2)}`, href: `${siteUrl()}${r.payUrl}` } } : {}) },
+        ...(u.activated ? [] : [{ heading: 'Your family account', intro: 'Set up your account to see the tournament details, your payments and your player in one place.', cta: acct }]),
+      ]),
+      sender: 'academy',
+      userId: u.id,
+    }).catch((e) => p.logger.error({ err: e, msg: `Tournament join email ${inv.id} failed` }))
+    const { record } = await import('../staff-feed/service')
+    await record(p, `tournament-join:${inv.id}`, { kind: 'booking', title: `${kid.firstName} ${kid.lastName} joined ${s.name} (${t.name}) from the join link`, detail: r.status === 'paid' ? 'Place confirmed' : 'Fee to pay to confirm', href: `/management/tournaments/${t.id}?squad=${s.id}` }).catch(() => null)
+    return { to: r.payUrl ?? `/tournaments/invite/${inv.token}?done=${r.status}`, status: r.status }
+  } catch (e) {
+    // Couldn't take the place (e.g. it filled up a moment ago): don't leave a half-made invite holding a place
+    if (!mine) await p.delete({ ...q, collection: 'tournament-invites', id: inv.id }).catch(() => null)
+    else await p.update({ ...q, collection: 'tournament-invites', id: inv.id, data: { status: mine.status } }).catch(() => null)
+    throw e
+  }
+}
