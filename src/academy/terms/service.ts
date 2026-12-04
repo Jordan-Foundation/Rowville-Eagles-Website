@@ -12,7 +12,7 @@ import { formatAUD, formatDate } from '../../lib/format'
 import { confirmPayment, newReference, siteUrl, startCheckout } from '../../lib/payments'
 import { sendSms } from '../../lib/sms'
 import { isPayee } from '../../lib/stripe-accounts'
-import { slotLabel, termQuote, upcomingSessions, yearsLabel } from './slots'
+import { slotLabel, slotSessions, termQuote, upcomingSessions, yearsLabel } from './slots'
 
 const rel = (v: number | { id: number } | null | undefined) => (v && typeof v === 'object' ? v.id : (v ?? null))
 const HOLD_MS = 35 * 60 * 1000
@@ -96,7 +96,14 @@ export function asBooked(program: Parameters<typeof nightRate>[0], slot: { birth
  * to send the family (Stripe, or the success page when free).
  */
 
-export async function checkoutRegistrations(payload: Payload, items: { reg: AcademyRegistration; slot: AcademyTermSlot }[], program: Program, cancelPath: string, referralCode?: string | null) {
+export type TermLineItem = { name: string; description?: string; unitAmount: number; quantity: number }
+
+/**
+ * The pending payment (booking) for one player's registration(s) — one night or both nights of a 2-a-week
+ * place — with the Stripe line items. Brothers and sisters booked together share one checkout (`checkoutGroup`).
+ */
+export async function createTermBooking(payload: Payload, items: { reg: AcademyRegistration; slot: AcademyTermSlot }[], program: Program, o: { referralCode?: string | null; checkoutGroup?: string | null; reference?: string } = {}) {
+  const referralCode = o.referralCode
   const nights = items.length === 2 ? 2 : 1
   const quotes = items.map((i) => ({ ...i, quote: termQuote(i.slot, program, nightRate(program, nights, i.slot)) }))
   if (quotes.some((q) => !q.quote.bookable)) throw new TermClosedError()
@@ -106,7 +113,7 @@ export async function checkoutRegistrations(payload: Payload, items: { reg: Acad
   const full = Math.round(quotes.reduce((n, q) => n + q.quote.total, 0) * 100) / 100
   const primary = quotes[0].reg
   const payee = payeeOf(program)
-  const reference = newReference(payee)
+  const reference = o.reference ?? newReference(payee)
   // Promotion for this family (group terms and Mini Ballers), spread over both nights of a 2-nights place
   const { findDiscount, recordUse } = await import('../../promotions/service')
   const { spread } = await import('../../promotions/rules')
@@ -120,6 +127,7 @@ export async function checkoutRegistrations(payload: Payload, items: { reg: Acad
     data: {
       referralCode: referralCode ?? undefined,
       reference,
+      checkoutGroup: o.checkoutGroup ?? undefined,
       program: program.id,
       status: 'pending',
       payee,
@@ -144,31 +152,29 @@ export async function checkoutRegistrations(payload: Payload, items: { reg: Acad
     })
   }
   if (promo && accountId) await recordUse(payload, { applied: promo, account: accountId, kind: 'program', reference, paidAmount: amount })
-  if (!amount) {
-    await confirmPayment(payload, 'booking', reference)
-    return `/checkout/success?kind=booking&ref=${reference}`
-  }
   const who = `${primary.player.firstName} ${primary.player.lastName}`
-  try {
-    const checkout = await startCheckout({
-      payee,
-      kind: 'booking',
-      reference,
-      email: primary.contact.email,
-      items: perTerm
+  const lineItems: TermLineItem[] = perTerm
         ? [{ name: program.title, description: `${who} · ${quotes.map((q) => slotLabel(q.slot)).join(' + ')} · ${perTerm.left} session${perTerm.left === 1 ? '' : 's'}${perTerm.proRata ? ` (pro-rata: ${perTerm.left} of ${perTerm.all})` : ''}`, unitAmount: full, quantity: 1 }]
         : quotes.map((q) =>
         q.quote.perSession !== null
           ? { name: `${program.title} — ${slotLabel(q.slot)}`, description: `${who} · ${q.quote.count} sessions${nights === 2 ? ' (2 nights a week)' : ''}`, unitAmount: q.quote.perSession, quantity: q.quote.count }
           : { name: program.title, description: `${who} · ${slotLabel(q.slot)}`, unitAmount: q.quote.total, quantity: 1 },
-      ),
-      discount: promo ? { amount: promo.off, label: promo.label } : null,
-      cancelPath,
-    })
-    if (checkout.sessionId) await payload.update({ collection: 'bookings', id: booking.id, overrideAccess: true, data: { stripeCheckoutId: checkout.sessionId } })
+      )
+  return { booking, reference, payee, amount, full, promo, lineItems, email: primary.contact.email }
+}
+
+export async function checkoutRegistrations(payload: Payload, items: { reg: AcademyRegistration; slot: AcademyTermSlot }[], program: Program, cancelPath: string, referralCode?: string | null) {
+  const t = await createTermBooking(payload, items, program, { referralCode })
+  if (!t.amount) {
+    await confirmPayment(payload, 'booking', t.reference)
+    return `/checkout/success?kind=booking&ref=${t.reference}`
+  }
+  try {
+    const checkout = await startCheckout({ payee: t.payee, kind: 'booking', reference: t.reference, email: t.email, items: t.lineItems, discount: t.promo ? { amount: t.promo.off, label: t.promo.label } : null, cancelPath })
+    if (checkout.sessionId) await payload.update({ collection: 'bookings', id: t.booking.id, overrideAccess: true, data: { stripeCheckoutId: checkout.sessionId } })
     return checkout.url
   } catch (e) {
-    await payload.update({ collection: 'bookings', id: booking.id, overrideAccess: true, data: { status: 'cancelled' } })
+    await payload.update({ collection: 'bookings', id: t.booking.id, overrideAccess: true, data: { status: 'cancelled' } })
     throw e
   }
 }
@@ -180,8 +186,28 @@ export const checkoutRegistration = (payload: Payload, reg: AcademyRegistration,
 // ── Emails ───────────────────────────────────────────────────────────────────
 
 /** Rows describing the training time, for emails. */
-export function slotRows(slot: AcademyTermSlot, program: Pick<Program, 'startDate' | 'endDate'>): [string, string][] {
+/** "2016 & 2017", "2013, 2014 & 2015" */
+const bornIn = (years: number[]) => {
+  const y = [...years].sort((a, b) => a - b).map(String)
+  return y.length <= 1 ? (y[0] ?? '') : `${y.slice(0, -1).join(', ')} & ${y.at(-1)}`
+}
+
+export function slotRows(slot: AcademyTermSlot, program: Pick<Program, 'startDate' | 'endDate'> & Partial<Pick<Program, 'pricingMode' | 'ageGroups' | 'noSessionDates' | 'location' | 'pricePerSession' | 'twoNightPricePerSession'>>): [string, string][] {
   const sessions = upcomingSessions(slot, program)
+  // Age-group terms: every session date, the dates without a session, and where
+  if (usesAgeGroupPricing(program)) {
+    const d = (iso: string) => `${formatDate(iso, { weekday: 'short' })} ${formatDate(iso, { day: 'numeric', month: 'short' })}`
+    const off = slotSessions(slot, program).filter((s) => s.noSession && new Date(s.endsAt) > new Date())
+    const group = groupOfSlot(ageGroupsOf(program, [slot]), slot)
+    return [
+      ['Training', slotLabel(slot)],
+      ...(group ? ([['Age group', `${group.label} (born ${bornIn(group.birthYears)})`]] as [string, string][]) : []),
+      ['Sessions', `${sessions.length}`],
+      ['Dates', sessions.map((s) => d(s.startsAt)).join(', ')],
+      ...(off.length ? ([['No session', off.map((s) => `${d(s.startsAt)}${s.note ? ` (${s.note.replace(/^No session — /, '')})` : ''}`).join(', ')]] as [string, string][]) : []),
+      ['Location', program.location || 'Park Ridge Reserve, 208 Dandelion Drive, Rowville'],
+    ]
+  }
   return [
     ['Training', slotLabel(slot)],
     ['Age groups', yearsLabel(slot.birthYears)],

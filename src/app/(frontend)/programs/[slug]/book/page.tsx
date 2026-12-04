@@ -49,6 +49,8 @@ export default async function BookPage({
   // Tournaments are by selection: register interest instead
   if (program.type === 'tournament') redirect(`/programs/${slug}/interest`)
   if (program.type === 'community') redirect(`/programs/${slug}`) // nothing to book — just come along
+  // Academy terms priced by age group book through the card flow
+  if (program.type === 'academy-term' && program.pricingMode === 'age-groups') redirect(`/academy/book?term=${encodeURIComponent(slug)}${cancelled ? '&cancelled=1' : ''}`)
   const academy = program.brand === 'academy'
 
   // Team registrations: only logged-in families with an offer for this program

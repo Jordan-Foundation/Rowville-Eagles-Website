@@ -66,12 +66,16 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
     ['Places', placesLabel],
   ].filter(([, v]) => v) as [string, string][]
 
+  // Academy terms priced by age group book through the card flow (which also handles full days → waitlist)
+  const flow = p.type === 'academy-term' && p.pricingMode === 'age-groups'
+  const bookHref = flow ? `/academy/book?term=${encodeURIComponent(p.slug)}` : `/programs/${p.slug}/book`
   // The one next step for someone arriving from an ad: shown in the header, and on phones in a bar at the bottom
   const cta: { href: string; label: string } | null =
     p.type === 'community' ? null
     : p.type === 'registration' ? { href: '/join/juniors', label: 'Join us for trials' }
     : p.type === 'tournament' ? (p.status === 'open' ? { href: `/programs/${p.slug}/interest`, label: 'Register interest' } : null)
     : p.type === 'toddler' ? (p.status === 'open' ? { href: `/programs/${p.slug}/book`, label: 'Book the term' } : p.status === 'full' ? { href: `/programs/${p.slug}/trial`, label: 'Book a free trial' } : null)
+    : flow ? (p.status === 'open' || p.status === 'full' ? { href: bookHref, label: 'Book now' } : null)
     : p.status === 'open' && placesLeft !== 0 ? { href: `/programs/${p.slug}/book`, label: 'Book now' } : null
   const camp = campAll.length ? campPrices(p) : null
   const price = cardPrice(p)
@@ -207,9 +211,9 @@ export default async function ProgramPage({ params }: { params: Promise<{ slug: 
               <Link href={`/programs/${p.slug}/trial`} className="block w-full border border-line px-6 py-3 text-center font-semibold uppercase tracking-[0.18em] transition hover:border-ink">Book a free trial</Link>
               <p className="text-center text-xs text-muted">{p.status === 'full' ? 'The term is full — book a trial or join the waitlist from the booking page.' : 'Ages 2–5 · 30-minute sessions · parents stay to supervise'}</p>
             </div>
-          ) : p.status === 'open' ? (
+          ) : p.status === 'open' || (flow && p.status === 'full') ? (
             <Link
-              href={`/programs/${p.slug}/book`}
+              href={bookHref}
               data-cta
               className={`mt-7 block w-full bg-accent px-6 py-3 text-center font-semibold text-accent-ink transition hover:brightness-110 ${academy ? 'uppercase tracking-[0.18em]' : 'rounded-full'}`}
             >

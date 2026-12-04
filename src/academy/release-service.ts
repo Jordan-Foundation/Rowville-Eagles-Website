@@ -21,7 +21,35 @@ export async function openDuePrograms(p: Payload, now = new Date()) {
     }])
     for (const u of people) await sendEmail(p, { to: u.email, subject: `Registrations open: ${opened.map((x) => x.title).join(', ')}`, html, sender: 'academy', userId: u.id })
   }
-  return { opened: opened.length }
+  const notified = await emailNotifyList(p, now).catch((e) => (p.logger.error({ err: e, msg: 'Notify-me emails failed' }), 0))
+  return { opened: opened.length, notified }
+}
+
+/**
+ * "Notify me" sign-ups from /academy/book: once a term is taking bookings, one email each (they asked for it,
+ * so it isn't marketing). A sign-up for a particular term waits for that term.
+ */
+export async function emailNotifyList(p: Payload, now = new Date()) {
+  const { docs: waiting } = await p.find({ pagination: false, collection: 'academy-notify', where: { notifiedAt: { exists: false } }, limit: 500, ...q })
+  if (!waiting.length) return 0
+  const { bookableTerms } = await import('./terms/book-flow')
+  const open = await bookableTerms(p, now)
+  if (!open.length) return 0
+  let sent = 0
+  for (const n of waiting) {
+    const want = n.program ? open.find((t) => t.id === Number(n.program)) : open[0]
+    if (!want && n.program) continue
+    const term = want ?? open[0]
+    const html = emailLayout('academy', [{
+      heading: `${term.title} bookings are open`,
+      intro: `You asked us to let you know — you can now book Foundation Academy training for ${term.title}${term.startDate ? ` (starts ${formatDate(term.startDate, { weekday: 'long', day: 'numeric', month: 'long' })})` : ''}. Places on each day are limited.`,
+      cta: { label: 'Book now', href: `${siteUrl()}/academy/book?term=${term.slug}` },
+    }])
+    await sendEmail(p, { to: n.email, subject: `Bookings open: ${term.title}`, html, sender: 'academy' })
+    await p.update({ collection: 'academy-notify', id: n.id, data: { notifiedAt: now.toISOString() }, ...q })
+    sent++
+  }
+  return sent
 }
 
 let last = 0

@@ -78,6 +78,7 @@ export interface Config {
     announcements: Announcement;
     'academy-term-slots': AcademyTermSlot;
     'academy-registrations': AcademyRegistration;
+    'academy-notify': AcademyNotify;
     'pdr-areas': PdrArea;
     'pdr-levels': PdrLevel;
     'pdr-stages': PdrStage;
@@ -197,6 +198,7 @@ export interface Config {
     announcements: AnnouncementsSelect<false> | AnnouncementsSelect<true>;
     'academy-term-slots': AcademyTermSlotsSelect<false> | AcademyTermSlotsSelect<true>;
     'academy-registrations': AcademyRegistrationsSelect<false> | AcademyRegistrationsSelect<true>;
+    'academy-notify': AcademyNotifySelect<false> | AcademyNotifySelect<true>;
     'pdr-areas': PdrAreasSelect<false> | PdrAreasSelect<true>;
     'pdr-levels': PdrLevelsSelect<false> | PdrLevelsSelect<true>;
     'pdr-stages': PdrStagesSelect<false> | PdrStagesSelect<true>;
@@ -1271,6 +1273,7 @@ export interface Program {
    */
   academyTerm?: (number | null) | AcademyTerm;
   pricingMode?: ('per-session' | 'per-term' | 'age-groups') | null;
+  perWeek?: ('1-2' | '1') | null;
   /**
    * Late joiners pay pro-rata: term price × sessions left ÷ sessions in the term. Age groups with one training time pay half.
    */
@@ -2266,6 +2269,18 @@ export interface PaymentPlan {
    */
   testFailNext?: number | null;
   testFailCode?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "academy-notify".
+ */
+export interface AcademyNotify {
+  id: number;
+  email: string;
+  program?: (number | null) | Program;
+  notifiedAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -4428,6 +4443,10 @@ export interface PayloadLockedDocument {
         value: number | AcademyRegistration;
       } | null)
     | ({
+        relationTo: 'academy-notify';
+        value: number | AcademyNotify;
+      } | null)
+    | ({
         relationTo: 'pdr-areas';
         value: number | PdrArea;
       } | null)
@@ -5228,6 +5247,17 @@ export interface AcademyRegistrationsSelect<T extends boolean = true> {
   paidAt?: T;
   notes?: T;
   token?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "academy-notify_select".
+ */
+export interface AcademyNotifySelect<T extends boolean = true> {
+  email?: T;
+  program?: T;
+  notifiedAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -6036,6 +6066,7 @@ export interface ProgramsSelect<T extends boolean = true> {
       };
   academyTerm?: T;
   pricingMode?: T;
+  perWeek?: T;
   termPrice?: T;
   ageGroups?:
     | T

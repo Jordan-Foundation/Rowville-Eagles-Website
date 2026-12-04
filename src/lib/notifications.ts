@@ -112,7 +112,7 @@ export async function onBookingPaid(payload: Payload, booking: Booking) {
     if (!slot) continue
     const rows = slotRows(slot, program)
     // 2 nights a week: label each night
-    termRows.push(...(termReg?.second ? rows.map(([k, v]) => [k === 'Training' ? (reg === termReg ? 'Night 1' : 'Night 2') : k, v] as [string, string]).filter(([k]) => reg === termReg || k !== 'Age groups') : rows))
+    termRows.push(...(termReg?.second ? rows.map(([k, v]) => [k === 'Training' ? (reg === termReg ? 'Night 1' : 'Night 2') : k, v] as [string, string]).filter(([k]) => reg === termReg || !['Age groups', 'Age group', 'Location'].includes(k)) : rows))
   }
 
   // Holiday camps: the days booked (and their times)
