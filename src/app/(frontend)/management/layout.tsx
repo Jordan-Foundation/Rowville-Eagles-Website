@@ -14,7 +14,7 @@ const navGroups = (admin: boolean): NavGroup[] => {
   }
   const solo = sections.filter((s) => s.href).map((s) => ({ href: s.items[0].href, label: s.items[0].label, key: s.items[0].key }))
   return [
-    { title: 'Overview', items: [{ href: '/management', label: 'Dashboard' }, ...solo, { href: '/management/search', label: 'Find a family or player' }, { href: '/management/guide', label: 'How to run a term' }] },
+    { title: 'Overview', items: [{ href: '/management', label: 'Dashboard' }, ...solo, { href: '/management/search', label: 'Find a family or player' }, { href: '/management/guide', label: 'Term setup' }] },
     ...sections.filter((s) => !s.href).map((s) => ({ title: s.label, items: [...s.items.map((i) => ({ href: i.href, label: i.label, key: i.key })), ...(extras[s.key] ?? [])] })),
   ]
 }
