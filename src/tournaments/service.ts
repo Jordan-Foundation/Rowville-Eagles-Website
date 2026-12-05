@@ -112,6 +112,29 @@ export async function invitePlayers(p: Payload, squadId: number, participantIds:
   return { invited: created.length, skipped: participantIds.length - created.length }
 }
 
+/**
+ * Re-invite players whose invite expired (e.g. after the RSVP deadline was moved later): a fresh link, a fresh
+ * reminder, and the invite email + text again. Only while the deadline is still ahead and the squad has room.
+ */
+export async function reinvitePlayers(p: Payload, squadId: number, inviteIds: number[], by: User, now = new Date()) {
+  const s = (await p.findByID({ collection: 'tournament-squads', id: squadId, ...q })) as TournamentSquad
+  const t = (await p.findByID({ collection: 'rfa-tournaments', id: rel(s.tournament)!, ...q })) as RfaTournament
+  if (new Date(t.rsvpDeadline) <= now) throw new TournamentError('The RSVP deadline has passed — move it later first, then re-invite.')
+  const { docs: existing } = await p.find({ ...q, collection: 'tournament-invites', where: { squad: { equals: squadId } }, limit: 500, pagination: false })
+  const wanted = new Set(inviteIds)
+  const expired = existing.filter((i) => i.status === 'expired' && wanted.has(i.id))
+  if (!expired.length) throw new TournamentError('No expired invites to send again.')
+  const room = openPlaces(squadLimit(t, s), existing)
+  if (expired.length > room) throw new TournamentError(`Only ${room} place${room === 1 ? '' : 's'} left in ${s.name} (squad size ${squadLimit(t, s)}, counting invites waiting for a reply). Re-invite fewer players.`)
+  let sent = 0
+  for (const old of expired) {
+    const inv = (await p.update({ ...q, collection: 'tournament-invites', id: old.id, data: { status: 'invited', token: randomBytes(18).toString('base64url'), invitedAt: now.toISOString(), invitedBy: by.id, reminderAt: null, respondedAt: null } })) as TournamentInvite
+    await sendInvite(p, inv, t, s, 'invite')
+    sent++
+  }
+  return { reinvited: sent }
+}
+
 export async function inviteByToken(p: Payload, token: string) {
   if (!/^[A-Za-z0-9_-]{20,40}$/.test(token)) return null
   const inv = (await p.find({ ...q, depth: 1, collection: 'tournament-invites', where: { token: { equals: token } }, limit: 1, pagination: false })).docs[0]
