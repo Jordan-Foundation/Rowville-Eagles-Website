@@ -6,7 +6,7 @@ import { payload, formatDate } from '@/lib/payload'
 import { birthYearOf, groupLabel } from '@/lib/age-groups'
 import { joinUrl, openPlaces, squadCounts, squadLimit, tournamentPlayers } from '@/tournaments/service'
 import type { TournamentSquad } from '@/payload-types'
-import { addSquad, deleteSquad, invite, joinLinkAction, updateSquad, updateTournament, withdrawInvite } from '../actions'
+import { addSquad, deleteSquad, invite, joinLinkAction, reinvite, updateSquad, updateTournament, withdrawInvite } from '../actions'
 import { CopyText } from '@/components/CopyText'
 import { TournamentFields } from '../Fields'
 
@@ -74,6 +74,8 @@ export default async function TournamentPage({ params, searchParams }: { params:
       {active && (() => {
         const list = inSquad(active)
         const room = openPlaces(squadLimit(t, active), list)
+        const expired = list.filter((i) => i.status === 'expired')
+        const open = new Date(t.rsvpDeadline) > new Date()
         return (
           <section id={`squad-${active.id}`} className="space-y-5" aria-label={active.name}>
             <h2 className="font-display text-2xl font-semibold uppercase">{active.name}</h2>
@@ -110,6 +112,19 @@ export default async function TournamentPage({ params, searchParams }: { params:
                 )}
               </div>
             </div>
+            {expired.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border border-line p-3" data-expired-bar>
+                <p className="text-sm">{expired.length} invite{expired.length === 1 ? '' : 's'} expired{open ? '. Re-inviting sends the invite email and text again with a new link and the new reply-by date.' : ' — move the RSVP deadline later (Tournament details below) to re-invite.'}</p>
+                {open && (
+                  <form action={reinvite}>
+                    <input type="hidden" name="tournament" value={t.id} />
+                    <input type="hidden" name="squad" value={active.id} />
+                    {expired.map((i) => <input key={i.id} type="hidden" name="invite" value={i.id} />)}
+                    <button className={btn} disabled={expired.length > room} title={expired.length > room ? `Only ${room} place${room === 1 ? '' : 's'} left` : undefined}>Re-invite all expired ({expired.length})</button>
+                  </form>
+                )}
+              </div>
+            )}
             <div className="overflow-x-auto border border-line">
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-muted"><tr><th className="px-3 py-2 font-medium">Player</th><th className="px-3 py-2 font-medium">Born</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 font-medium" /></tr></thead>
@@ -119,7 +134,10 @@ export default async function TournamentPage({ params, searchParams }: { params:
                       <td className="px-3 py-2">{i.playerName}</td>
                       <td className="px-3 py-2">{i.birthYear ?? ''}</td>
                       <td className="px-3 py-2">{LABEL[i.status] ?? i.status}{i.reminderAt && i.status === 'invited' ? ' · reminded' : ''}</td>
-                      <td className="px-3 py-2 text-right">{['invited', 'accepted'].includes(i.status) && <form action={withdrawInvite}><input type="hidden" name="tournament" value={t.id} /><input type="hidden" name="squad" value={active.id} /><input type="hidden" name="invite" value={i.id} /><button className="text-xs underline">Withdraw</button></form>}</td>
+                      <td className="px-3 py-2 text-right">
+                        {['invited', 'accepted'].includes(i.status) && <form action={withdrawInvite}><input type="hidden" name="tournament" value={t.id} /><input type="hidden" name="squad" value={active.id} /><input type="hidden" name="invite" value={i.id} /><button className="text-xs underline">Withdraw</button></form>}
+                        {i.status === 'expired' && open && <form action={reinvite}><input type="hidden" name="tournament" value={t.id} /><input type="hidden" name="squad" value={active.id} /><input type="hidden" name="invite" value={i.id} /><button className="text-xs underline" disabled={!room} aria-label={`Re-invite ${i.playerName}`}>Re-invite</button></form>}
+                      </td>
                     </tr>
                   )) : <tr><td colSpan={4} className="px-3 py-3 text-muted">Nobody invited yet. <form action={deleteSquad} className="inline"><input type="hidden" name="tournament" value={t.id} /><input type="hidden" name="squad" value={active.id} /><label className="ml-3 inline-flex items-center gap-1 text-xs"><input type="checkbox" required /> Remove {active.name}</label> <button className="text-xs underline">Remove squad</button></form></td></tr>}
                 </tbody>

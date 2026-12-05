@@ -82,6 +82,27 @@ export async function invite(fd: FormData) {
   go(back, 'done', msg)
 }
 
+/** Send expired invites again (one row, or every expired invite in the squad). */
+export async function reinvite(fd: FormData) {
+  const tid = Number(fd.get('tournament'))
+  const squad = Number(fd.get('squad'))
+  const back = `/management/tournaments/${tid}?squad=${squad}`
+  const me = await managementOrNull()
+  if (!me) go(back, 'error', 'Management only.')
+  const ids = fd.getAll('invite').map(Number).filter(Boolean)
+  let msg = ''
+  try {
+    const { reinvitePlayers } = await import('@/tournaments/service')
+    const r = await reinvitePlayers(await payload(), squad, ids, me!)
+    msg = `Invite sent again to ${r.reinvited} famil${r.reinvited === 1 ? 'y' : 'ies'} (email, text + phone notification) with a new link.`
+  } catch (e) {
+    if (!(e instanceof TournamentError)) throw e
+    go(back, 'error', e.message)
+  }
+  revalidatePath(`/management/tournaments/${tid}`)
+  go(back, 'done', msg)
+}
+
 export async function withdrawInvite(fd: FormData) {
   const tid = Number(fd.get('tournament'))
   const back = `/management/tournaments/${tid}?squad=${Number(fd.get('squad'))}`
