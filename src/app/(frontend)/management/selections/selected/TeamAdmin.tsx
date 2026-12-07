@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { teamAction } from '../v2-actions'
 
-type Team = { id: number; name: string; coach: number | null; finalised: boolean; players: number }
+type Team = { id: number; name: string; coach: number | null; finalised: boolean; girlsOnly: boolean; players: number }
 const input = 'min-h-10 border border-line bg-surface px-2 text-sm'
 const small = 'min-h-10 border border-line px-3 text-xs font-semibold uppercase tracking-[0.1em] hover:border-white'
 
@@ -22,6 +22,9 @@ export function TeamAdmin({ back, round, ageGroup, ageLabel, teams, coaches, una
       {coaches.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
     </select>
   )
+  const girls = (on: boolean, label: string) => (
+    <label className="flex items-center gap-1 text-xs"><input type="hidden" name="girlsOnlyField" value="1" /><input type="checkbox" name="girlsOnly" defaultChecked={on} aria-label={label} /> Girls only</label>
+  )
   const hidden = (op: string, squad?: number) => (
     <>
       <input type="hidden" name="back" value={back} />
@@ -38,12 +41,13 @@ export function TeamAdmin({ back, round, ageGroup, ageLabel, teams, coaches, una
         {teams.map((t) => (
           <li key={t.id} className="flex flex-wrap items-center gap-3 py-3" data-team-row={t.name}>
             {t.finalised ? (
-              <span className="min-w-48"><strong>🔒 {t.name}</strong> <span className="text-xs text-muted">· {t.players} players · finalised</span></span>
+              <span className="min-w-48"><strong>🔒 {t.name}</strong> <span className="text-xs text-muted">· {t.players} players{t.girlsOnly ? ' · girls only' : ''} · finalised</span></span>
             ) : (
               <form action={teamAction} className="flex flex-wrap items-center gap-2">
                 {hidden('save', t.id)}
                 <input name="name" defaultValue={t.name} aria-label={`Name of ${t.name}`} className={`${input} w-40`} />
                 {coachSelect(t.coach, `Coach for ${t.name}`)}
+                {girls(t.girlsOnly, `${t.name} is girls only`)}
                 <button className={small}>Save</button>
               </form>
             )}
@@ -63,6 +67,7 @@ export function TeamAdmin({ back, round, ageGroup, ageLabel, teams, coaches, una
         {hidden('save')}
         <label className="grid gap-1 text-xs text-muted">New team name<input name="name" required placeholder={`${ageLabel} Gold`} className={`${input} w-44`} /></label>
         <label className="grid gap-1 text-xs text-muted">Coach{coachSelect(null, 'Coach for the new team')}</label>
+        <span className="self-center">{girls(false, 'The new team is girls only')}</span>
         <button className={small}>Add team</button>
       </form>
     </section>

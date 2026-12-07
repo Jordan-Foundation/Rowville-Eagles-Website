@@ -42,6 +42,16 @@ export const notPaid = (e: Pick<SelectionEntry, 'status'> & Partial<Pick<Selecti
   // A place held while a request for help is reviewed isn't shown as unpaid; a payment plan behind on a payment is
   (e.status !== 'registered' && !e.heldForReview) || Boolean(e.planOverdue)
 
+/** Paid = registration completed. */
+export const isPaid = (e: Pick<SelectionEntry, 'status'>) => e.status === 'registered'
+
+/** Pure: a girl, from the trial form (or the player record). */
+export const isGirl = (e: { player?: { gender?: string | null } | null; participant?: unknown }) =>
+  (e.player?.gender ?? (e.participant && typeof e.participant === 'object' ? (e.participant as { gender?: string | null }).gender : null)) === 'female'
+
+/** Pure: a girls-only team takes girls only (girls can go in any team). */
+export const girlsOnlyBlocks = (team: { girlsOnly?: boolean | null } | null | undefined, girl: boolean) => Boolean(team?.girlsOnly && !girl)
+
 /** The training nights / game day questions (asked when the family accepts the place; can be changed until teams are finalised). */
 export const NIGHT_OPTIONS = [
   { value: 'mon_wed', label: 'Monday & Wednesday' },
