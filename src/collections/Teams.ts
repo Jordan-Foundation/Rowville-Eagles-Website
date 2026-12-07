@@ -83,6 +83,7 @@ export const Teams: CollectionConfig = {
         { type: 'row', fields: [
           { name: 'endsAt', label: 'Finishes', type: 'date', admin: { date: { pickerAppearance: 'dayAndTime' }, description: 'Optional' } },
           { name: 'round', label: 'Round / game', type: 'text', admin: { description: 'e.g. Pool A, Round 2, Semi final' } },
+          { name: 'possible', label: 'Possible final', type: 'checkbox', admin: { description: 'Only played if the team qualifies (shown as “possible” until confirmed)' } },
         ] },
       ],
     },

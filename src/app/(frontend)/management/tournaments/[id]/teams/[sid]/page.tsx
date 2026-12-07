@@ -8,7 +8,8 @@ import { joinUrl, openPlaces, squadCounts, squadLimit, tournamentPlayers } from 
 import type { Team } from '@/payload-types'
 import { CopyText } from '@/components/CopyText'
 import { DownloadCsv } from '@/components/management/DownloadCsv'
-import { FixtureForm, FixtureTools, NoticeForm } from '@/app/(frontend)/teams/[slug]/TeamForms'
+import { ClearPossibleFinals, FixtureForm, FixtureTools, NoticeForm } from '@/app/(frontend)/teams/[slug]/TeamForms'
+import { PossibleBadge } from '@/components/fixtures/PossibleBadge'
 import { FixtureImport } from '../../../FixtureImport'
 import { addNoCharge, createTeamPage, deleteSquad, invite, joinLinkAction, movePlayers, reinvite, updateSquad, withdrawInvite } from '../../../actions'
 import { loadTournament, relId, whenText } from '../../../data'
@@ -203,13 +204,19 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
               {(team.fixtures ?? []).length ? (
                 <ul className="mt-3 divide-y divide-line text-sm" data-team-fixtures>
                   {(team.fixtures ?? []).map((f) => (
-                    <li key={f.id} data-fixture={f.opponent} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                      <span><strong>{formatDate(f.startsAt, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</strong> · vs {f.opponent}{f.round ? <span className="text-muted"> · {f.round}</span> : null}{f.venue ? <span className="text-muted"> · {f.venue}</span> : null}</span>
-                      <FixtureTools slug={team.slug} id={f.id!} result={f.result} />
+                    <li key={f.id} data-fixture={f.opponent} data-possible-final={f.possible ? '' : undefined} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <span><strong>{formatDate(f.startsAt, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</strong> · {f.possible ? <>{f.round || 'Final'}: {f.opponent}</> : <>vs {f.opponent}{f.round ? <span className="text-muted"> · {f.round}</span> : null}</>}{f.venue ? <span className="text-muted"> · {f.venue}</span> : null}{f.possible && <PossibleBadge short />}</span>
+                      <FixtureTools slug={team.slug} id={f.id!} result={f.result} possible={f.possible} />
                     </li>
                   ))}
                 </ul>
               ) : <p className="mt-2 text-sm text-muted">No fixtures yet. Families see “Fixtures not yet released”.</p>}
+              {(team.fixtures ?? []).some((f) => f.possible) && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-sm">
+                  <span className="text-muted">After the group games: “We’re in” makes a final a normal game; “Didn’t qualify” removes it.</span>
+                  <ClearPossibleFinals slug={team.slug} count={(team.fixtures ?? []).filter((f) => f.possible).length} />
+                </div>
+              )}
               <div className="mt-4 border-t border-line pt-4">
                 <h3 className="mb-2 text-sm font-semibold">Add one game</h3>
                 <FixtureForm slug={team.slug} />

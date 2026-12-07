@@ -91,6 +91,15 @@ export async function saveFixture(_prev: TeamState, fd: FormData): Promise<TeamS
   const idx = fixtures.findIndex((f) => f.id === s(fd, 'fixtureId'))
   if (op === 'delete' && idx >= 0) fixtures.splice(idx, 1)
   else if (op === 'result' && idx >= 0) fixtures[idx] = { ...fixtures[idx], result: s(fd, 'result') || null }
+  else if (op === 'confirm' && idx >= 0) {
+    // "We're in": the possible final becomes a game; the other possible finals at that time go (e.g. the other semi)
+    const { confirmFinal } = await import('@/fixtures/finals')
+    fixtures.splice(0, fixtures.length, ...(confirmFinal(fixtures as never, s(fd, 'fixtureId'), s(fd, 'opponent')) as typeof fixtures))
+  } else if (op === 'clearPossible') {
+    const left = fixtures.filter((f) => !f.possible)
+    if (left.length === fixtures.length) return { error: 'There are no possible finals to remove.' }
+    fixtures.splice(0, fixtures.length, ...left)
+  }
   else if (op === 'add') {
     const date = s(fd, 'date')
     const time = s(fd, 'time') || '09:00'
@@ -101,7 +110,7 @@ export async function saveFixture(_prev: TeamState, fd: FormData): Promise<TeamS
   fixtures.sort((a, b) => a.startsAt.localeCompare(b.startsAt))
   await g.p.update({ collection: 'teams', id: g.team.id, overrideAccess: true, data: { fixtures } })
   if (g.team.type === 'tournament') revalidatePath('/management/tournaments', 'layout') // the team's Fixtures tab in Management
-  return done(g.team, 'Fixtures updated.')
+  return done(g.team, op === 'confirm' ? 'Final confirmed. Families see it as a normal game now.' : op === 'clearPossible' ? 'Possible finals removed.' : 'Fixtures updated.')
 }
 
 // ── Parent forum (members + coaches) ─────────────────────────────────────────

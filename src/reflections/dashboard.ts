@@ -40,7 +40,7 @@ export async function loadDashboard(payload: Payload, f: DashFilters): Promise<D
   const expectedByWeek = new Map<string, number>()
   const fixtureIds = new Set<string>()
   for (const t of teams) {
-    const games = ((t.fixtures ?? []) as Fixture[]).filter((x) => { const at = Date.parse(x.startsAt); return at >= from.getTime() && at < to.getTime() && at <= Date.now() })
+    const games = ((t.fixtures ?? []) as Fixture[]).filter((x) => { if (x.possible) return false; const at = Date.parse(x.startsAt); return at >= from.getTime() && at < to.getTime() && at <= Date.now() })
     if (!games.length) continue
     const n = f.player ? 1 : (await activeMembers(payload, t.id)).length
     for (const g of games) {

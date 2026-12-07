@@ -10,7 +10,8 @@ import { localToUtc } from '../lib/time'
 export type SheetRow = { line: number; startsAt: string; endsAt?: string | null; opponent?: string; home?: string; away?: string; venue?: string; round?: string; result?: string }
 export type SheetProblem = { line: number; reason: string }
 export type ParsedSheet = { kind: 'list' | 'draw'; rows: SheetRow[]; problems: SheetProblem[]; teams: string[] }
-export type FixtureIn = { startsAt: string; endsAt?: string | null; opponent: string; venue?: string | null; round?: string | null; result?: string | null }
+/** `possible`: a final the team plays only if results go its way (e.g. "1st v 2nd"). */
+export type FixtureIn = { startsAt: string; endsAt?: string | null; opponent: string; venue?: string | null; round?: string | null; result?: string | null; possible?: boolean | null }
 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
 const text = (v: unknown) => (v instanceof Date ? '' : String(v ?? '').replace(/\s+/g, ' ').trim())
@@ -26,6 +27,12 @@ const HEAD: Record<string, string[]> = {
   venue: ['venue', 'ground', 'location', 'field', 'pitch', 'court', 'place', 'where', 'facility', 'centre', 'center', 'park'],
   round: ['round', 'game', 'gameno', 'gamenumber', 'match', 'matchno', 'pool', 'stage', 'group', 'division', 'grade'],
   result: ['result', 'score', 'final', 'finalscore'],
+}
+/** A venue cell; a bare number under Court / Field / Pitch becomes "Court 2". */
+export const place = (header: unknown, v: unknown) => {
+  const t = text(v) || (typeof v === 'number' ? String(v) : '')
+  const h = norm(header)
+  return /^\d+[a-z]?$/i.test(t) && ['court', 'field', 'pitch'].includes(h) ? `${h[0].toUpperCase()}${h.slice(1)} ${t}` : t
 }
 const kindOf = (h: unknown) => Object.entries(HEAD).find(([, names]) => names.includes(norm(h)))?.[0]
 
@@ -134,7 +141,7 @@ export function parseFixtureSheet(rows: unknown[][], o: { now?: Date } = {}): Pa
     const startsAt = localToUtc(ymd, hhmm).toISOString()
     const endT = cols.end ? readTime(cell(r, 'end')) : null
     const endsAt = endT ? localToUtc(ymd, endT).toISOString() : null
-    const venue = (cols.venue ?? []).map((j) => text(r[j])).filter(Boolean)
+    const venue = (cols.venue ?? []).map((j) => place(rows[head][j], r[j])).filter(Boolean)
     out.push({
       line, startsAt, endsAt: endsAt && endsAt > startsAt ? endsAt : null,
       ...(kind === 'list' ? { opponent } : { home, away }),
@@ -190,7 +197,9 @@ export function mergeFixtures(existing: Existing[], incoming: FixtureIn[], o: { 
     else added++
     out.push({ ...(old ?? {}), ...f, result: f.result || old?.result || null })
   }
-  const kept = existing.filter((f) => !seen.has(key(f)))
+  // A confirmed game at the same time replaces the "possible final" placeholder for it.
+  const confirmedAt = new Set(incoming.filter((f) => !f.possible).map((f) => f.startsAt))
+  const kept = existing.filter((f) => !seen.has(key(f)) && !(f.possible && confirmedAt.has(f.startsAt)))
   const removed = o.replace ? kept.length : 0
   const fixtures = [...out, ...(o.replace ? [] : kept)].sort((a, b) => a.startsAt.localeCompare(b.startsAt))
   return { fixtures, added, updated, removed }
@@ -206,5 +215,5 @@ export function cleanFixture(x: unknown): FixtureIn | null {
   const opponent = str(f.opponent, 120)
   if (!startsAt || !opponent) return null
   const endsAt = iso(f.endsAt)
-  return { startsAt, opponent, endsAt: endsAt && endsAt > startsAt ? endsAt : null, venue: str(f.venue, 200), round: str(f.round, 80), result: str(f.result, 40) }
+  return { startsAt, opponent, endsAt: endsAt && endsAt > startsAt ? endsAt : null, venue: str(f.venue, 200), round: str(f.round, 80), result: str(f.result, 40), ...(f.possible === true ? { possible: true } : {}) }
 }

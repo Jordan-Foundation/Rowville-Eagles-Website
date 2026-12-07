@@ -58,7 +58,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
     }
     for (const f of t.fixtures ?? []) {
       if (!inWindow(f.startsAt)) continue
-      events.push({ uid: `f${t.id}-${f.id ?? f.startsAt}@rowvilleeagles`, title: `${t.name} vs ${f.opponent}`, start: f.startsAt, end: new Date(Date.parse(f.startsAt) + 90 * 60_000).toISOString(), location: f.venue, url: `${base}/teams/${t.slug}` })
+      events.push({ uid: `f${t.id}-${f.id ?? f.startsAt}@rowvilleeagles`, title: f.possible ? `(Possible) ${t.name}: ${f.round ?? 'Final'} (${f.opponent})` : `${t.name} vs ${f.opponent}`, start: f.startsAt, end: new Date(Date.parse(f.startsAt) + 90 * 60_000).toISOString(), location: f.venue, ...(f.possible ? { description: 'Possible final: only played if the team qualifies.' } : {}), url: `${base}/teams/${t.slug}` })
     }
   }
   return new Response(icsFile(events, `${coach.displayName} · Rowville Eagles`), { headers: { 'content-type': 'text/calendar; charset=utf-8', 'cache-control': 'private, no-store' } })

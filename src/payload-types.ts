@@ -1115,6 +1115,10 @@ export interface Team {
          * e.g. Pool A, Round 2, Semi final
          */
         round?: string | null;
+        /**
+         * Only played if the team qualifies (shown as “possible” until confirmed)
+         */
+        possible?: boolean | null;
         id?: string | null;
       }[]
     | null;
@@ -6624,6 +6628,7 @@ export interface TeamsSelect<T extends boolean = true> {
         result?: T;
         endsAt?: T;
         round?: T;
+        possible?: T;
         id?: T;
       };
   training?:

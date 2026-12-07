@@ -12,7 +12,8 @@ import { payload, formatDate } from '@/lib/payload'
 import { currentUser } from '@/lib/auth'
 import { teamAccess, teamTitle } from '@/teams/service'
 import type { ForumReply, Participant, Team, User } from '@/payload-types'
-import { FixtureForm, FixtureTools, ModTools, NoticeForm, NoticeTools, ReplyForm, ThreadForm, TrainingForm } from './TeamForms'
+import { PossibleBadge } from '@/components/fixtures/PossibleBadge'
+import { ClearPossibleFinals, FixtureForm, FixtureTools, ModTools, NoticeForm, NoticeTools, ReplyForm, ThreadForm, TrainingForm } from './TeamForms'
 import { CalendarLinks } from '@/components/CalendarLinks'
 import { calendarFeeds, calendarToken, seesFoundation } from '@/fixtures/calendar'
 import { siteBase } from '@/lib/seo'
@@ -152,20 +153,22 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
               ) : (
                 <ul className="divide-y divide-line">
                   {fixtures.map((f) => (
-                    <li key={f.id} className={`flex flex-wrap items-center justify-between gap-2 py-3 ${new Date(f.startsAt).getTime() < now && !f.result ? 'text-muted' : ''}`}>
-                      <span><strong>{stamp(f.startsAt)}{f.endsAt ? `–${formatDate(f.endsAt, { hour: 'numeric', minute: '2-digit' })}` : ''}</strong> · vs {f.opponent}{f.round ? ` · ${f.round}` : ''}{f.venue ? ` · ${f.venue}` : ''}</span>
+                    <li key={f.id} data-possible-final={f.possible ? '' : undefined} className={`flex flex-wrap items-center justify-between gap-2 py-3 ${new Date(f.startsAt).getTime() < now && !f.result ? 'text-muted' : ''}`}>
+                      <span><strong>{stamp(f.startsAt)}{f.endsAt ? `–${formatDate(f.endsAt, { hour: 'numeric', minute: '2-digit' })}` : ''}</strong> · {f.possible ? `${f.round || 'Final'}: ${f.opponent}` : `vs ${f.opponent}${f.round ? ` · ${f.round}` : ''}`}{f.venue ? ` · ${f.venue}` : ''}{f.possible && <PossibleBadge />}</span>
                       <span className="flex items-center gap-3">
                         {f.result && <span className="rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white">{f.result}</span>}
                         {reflecting && reflectState(f) === 'open' && myKids.map((k) => (
                           <Link key={k.id} href={familyLink(k.id, team.id, f.id!)} className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-ink">Reflect{myKids.length > 1 ? `: ${k.firstName}` : ''}</Link>
                         ))}
                         {reflecting && access.manage && reflectState(f) !== 'upcoming' && <Link href={`/coach/reflections/${team.id}/${f.id}`} className="text-xs font-semibold underline">Reflections</Link>}
-                        {access.manage && <FixtureTools slug={team.slug} id={f.id!} result={f.result} />}
+                        {access.manage && <FixtureTools slug={team.slug} id={f.id!} result={f.result} possible={f.possible} />}
                       </span>
                     </li>
                   ))}
                 </ul>
               )}
+              {fixtures.some((f) => f.possible) && <p className="mt-3 text-sm text-muted">Possible finals are only played if the team qualifies. We’ll update them once the results are in.</p>}
+              {access.manage && fixtures.some((f) => f.possible) && <div className="mt-3"><ClearPossibleFinals slug={team.slug} count={fixtures.filter((f) => f.possible).length} /></div>}
               {access.manage && <div className="mt-4 rounded-xl bg-surface-2 p-4"><FixtureForm slug={team.slug} /></div>}
               {feeds && (fixtures.length > 0 || access.manage) && (
                 <div className="mt-5 border-t border-line pt-4">
