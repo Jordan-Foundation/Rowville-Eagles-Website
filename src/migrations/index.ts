@@ -112,6 +112,7 @@ import * as migration_20261204_124712_academy_booking_flow from './20261204_1247
 import * as migration_20261207_054444_selected_board_paid_girls from './20261207_054444_selected_board_paid_girls';
 import * as migration_20261207_055937_tournament_team_moves from './20261207_055937_tournament_team_moves';
 import * as migration_20261207_064241_tournament_fixtures from './20261207_064241_tournament_fixtures';
+import * as migration_20261207_071404_invite_duplicates from './20261207_071404_invite_duplicates';
 
 export const migrations = [
   {
@@ -682,6 +683,11 @@ export const migrations = [
   {
     up: migration_20261207_064241_tournament_fixtures.up,
     down: migration_20261207_064241_tournament_fixtures.down,
-    name: '20261207_064241_tournament_fixtures'
+    name: '20261207_064241_tournament_fixtures',
+  },
+  {
+    up: migration_20261207_071404_invite_duplicates.up,
+    down: migration_20261207_071404_invite_duplicates.down,
+    name: '20261207_071404_invite_duplicates'
   },
 ];

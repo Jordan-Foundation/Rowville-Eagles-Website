@@ -36,6 +36,8 @@ export const Participants: CollectionConfig = {
     ...participantImportFields,
     { name: 'referralCode', label: 'Referral code', type: 'text', unique: true, index: true, admin: { position: 'sidebar', readOnly: true, description: 'This player’s Refer a Friend code' } },
     { name: 'fullName', type: 'text', admin: { hidden: true } },
+    // Player records Management marked "not the same child" (so they aren't combined in invite lists)
+    { name: 'distinctFrom', type: 'json', access: { update: staffField }, admin: { hidden: true } },
     {
       type: 'row',
       fields: [

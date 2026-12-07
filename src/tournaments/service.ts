@@ -220,41 +220,58 @@ export async function familyTournaments(p: Payload, accountId: number) {
   return docs.filter((i) => typeof i.tournament === 'object' && ((i.tournament as RfaTournament).endDate ?? (i.tournament as RfaTournament).startDate) >= today).map((i) => ({ inv: i, t: i.tournament as RfaTournament, s: i.squad as TournamentSquad, url: `/tournaments/invite/${i.token}`, when: dateRange(i.tournament as RfaTournament) }))
 }
 
-export type InvitablePlayer = { key: string; participantId: number | null; firstName: string; lastName: string; dateOfBirth: string | null; rfa: boolean; eagles: boolean; trial: boolean }
+export type InvitablePlayer = { key: string; participantId: number | null; firstName: string; lastName: string; dateOfBirth: string | null; rfa: boolean; eagles: boolean; trial: boolean; sameAs: number[] }
 
 /**
  * Players Management can invite to a tournament: anyone in the portal (not marked inactive) plus this season's
  * Eagles trial players who don't have a player record yet — or just RFA / Eagles / trial players.
  * Trial players are keyed "e:<entry id>" and get a player record (and family account) when invited.
+ * One row per child: records that look like the same child (see players/duplicates) are combined, inviting the
+ * record already invited to this tournament, else the one most in use; `sameAs` lists the child's other records.
  */
-export async function tournamentPlayers(p: Payload, o: { birthYears?: number[]; q?: string; who?: 'all' | 'rfa' | 'eagles' | 'trials' } = {}): Promise<InvitablePlayer[]> {
+export async function tournamentPlayers(p: Payload, o: { birthYears?: number[]; q?: string; who?: 'all' | 'rfa' | 'eagles' | 'trials'; tournament?: number } = {}): Promise<InvitablePlayer[]> {
   const { getAgeRules } = await import('../lib/age-rules')
+  const { duplicateGroups, pickPrimary, sameChild, dobDay, normName } = await import('../players/duplicates')
   const { season } = await getAgeRules(p)
-  const [{ docs: regs }, { docs: entries }] = await Promise.all([
+  const [{ docs: regs }, { docs: entries }, { docs: invitedHere }] = await Promise.all([
     p.find({ ...q, collection: 'academy-registrations', where: { status: { equals: 'paid' } }, limit: 5000, pagination: false, select: { participant: true } }),
     p.find({ ...q, collection: 'selection-entries', where: { kind: { equals: 'rowville' }, season: { equals: season } }, limit: 5000, pagination: false, select: { participant: true, player: true } }),
+    o.tournament ? p.find({ ...q, collection: 'tournament-invites', where: { tournament: { equals: o.tournament }, status: { in: ['invited', 'accepted', 'paid'] } }, limit: 5000, pagination: false, select: { participant: true } }) : Promise.resolve({ docs: [] as { participant?: unknown }[] }),
   ])
   const paidTerm = new Set(regs.map((r) => rel(r.participant)).filter((x): x is number => Boolean(x)))
   const trialKids = new Set(entries.map((e) => rel(e.participant)).filter((x): x is number => Boolean(x)))
+  const here = new Set(invitedHere.map((i) => rel(i.participant)))
   const who = o.who ?? 'all'
-  const where =
-    who === 'rfa' ? { or: [{ memberships: { contains: 'rfa' } }, ...(paidTerm.size ? [{ id: { in: [...paidTerm] } }] : [])] }
-    : who === 'eagles' ? { memberships: { contains: 'rowville' } }
-    : who === 'trials' ? (trialKids.size ? { id: { in: [...trialKids] } } : { id: { equals: -1 } })
-    : { status: { not_equals: 'inactive' } }
-  const { docs } = await p.find({ ...q, collection: 'participants', where: where as never, sort: 'firstName', limit: 10000, pagination: false, select: { firstName: true, lastName: true, dateOfBirth: true, memberships: true, status: true } })
-  const day = (d?: string | null) => (d ? new Date(new Date(d).getTime() + 12 * 3_600_000).toISOString().slice(0, 10) : '')
-  const nameKey = (f?: string | null, l?: string | null, d?: string | null) => `${(f ?? '').trim().toLowerCase()}|${(l ?? '').trim().toLowerCase()}|${day(d)}`
-  const out: InvitablePlayer[] = docs.map((k) => ({ key: `p:${k.id}`, participantId: k.id, firstName: k.firstName, lastName: k.lastName, dateOfBirth: k.dateOfBirth ?? null, rfa: (k.memberships ?? []).includes('rfa') || paidTerm.has(k.id), eagles: (k.memberships ?? []).includes('rowville'), trial: trialKids.has(k.id) }))
-  // Trial players with no player record yet (not already listed under the same name + date of birth)
+  const { docs } = await p.find({ ...q, collection: 'participants', where: { status: { not_equals: 'inactive' } }, sort: 'firstName', limit: 10000, pagination: false, select: { firstName: true, lastName: true, dateOfBirth: true, memberships: true, status: true, updatedAt: true, distinctFrom: true } })
+  const flags = (k: (typeof docs)[number]) => ({ rfa: (k.memberships ?? []).includes('rfa') || paidTerm.has(k.id), eagles: (k.memberships ?? []).includes('rowville'), trial: trialKids.has(k.id) })
+  // One row per child
+  const groups = duplicateGroups(docs)
+  const grouped = new Set(groups.flat().map((k) => k.id))
+  const rows = [...groups, ...docs.filter((k) => !grouped.has(k.id)).map((k) => [k])].map((g) => {
+    const main = pickPrimary(g, (k) => (here.has(k.id) ? 100 : 0) + (paidTerm.has(k.id) ? 10 : 0) + (k.memberships ?? []).length)
+    const f = g.map(flags)
+    return { key: `p:${main.id}`, participantId: main.id, firstName: main.firstName, lastName: main.lastName, dateOfBirth: main.dateOfBirth ?? null, rfa: f.some((x) => x.rfa), eagles: f.some((x) => x.eagles), trial: f.some((x) => x.trial), sameAs: g.filter((k) => k.id !== main.id).map((k) => k.id) }
+  })
+  const out: InvitablePlayer[] = rows.filter((k) => (who === 'rfa' ? k.rfa : who === 'eagles' ? k.eagles : who === 'trials' ? k.trial : true))
+  // Trial players with no player record yet (unless they're already listed, or listed twice in the trials)
   if (who === 'all' || who === 'trials') {
-    const known = new Set(out.map((k) => nameKey(k.firstName, k.lastName, k.dateOfBirth)))
+    const byDay = new Map<string, { id: number; firstName: string; lastName: string; dateOfBirth?: string | null }[]>()
+    const add = (r: { id: number; firstName: string; lastName: string; dateOfBirth?: string | null }) => byDay.set(dobDay(r.dateOfBirth), [...(byDay.get(dobDay(r.dateOfBirth)) ?? []), r])
+    const near = (d?: string | null) => { const t = Date.parse(dobDay(d)); return [-1, 0, 1].flatMap((n) => byDay.get(new Date(t + n * 86_400_000).toISOString().slice(0, 10)) ?? []) }
+    for (const k of docs) add(k)
+    const noDob = new Set<string>()
     for (const e of entries) {
       if (rel(e.participant) || !e.player?.firstName) continue
-      const k = nameKey(e.player.firstName, e.player.lastName, e.player.dateOfBirth)
-      if (known.has(k)) continue
-      known.add(k)
-      out.push({ key: `e:${e.id}`, participantId: null, firstName: e.player.firstName, lastName: e.player.lastName ?? '', dateOfBirth: e.player.dateOfBirth ?? null, rfa: false, eagles: false, trial: true })
+      if (e.player.dateOfBirth) {
+        const rec = { id: -e.id, firstName: e.player.firstName, lastName: e.player.lastName ?? '', dateOfBirth: e.player.dateOfBirth }
+        if (near(rec.dateOfBirth).some((x) => sameChild(rec, x))) continue
+        add(rec)
+      } else {
+        const k = `${normName(e.player.firstName)}|${normName(e.player.lastName)}`
+        if (noDob.has(k)) continue
+        noDob.add(k)
+      }
+      out.push({ key: `e:${e.id}`, participantId: null, firstName: e.player.firstName, lastName: e.player.lastName ?? '', dateOfBirth: e.player.dateOfBirth ?? null, rfa: false, eagles: false, trial: true, sameAs: [] })
     }
   }
   const term = (o.q ?? '').trim().toLowerCase()

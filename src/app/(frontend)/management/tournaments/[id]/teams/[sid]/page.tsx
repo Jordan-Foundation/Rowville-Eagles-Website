@@ -134,7 +134,10 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
         const who = sp.who === 'rfa' || sp.who === 'eagles' || sp.who === 'trials' ? sp.who : 'all'
         const here = new Set(list.map((i) => relId(i.participant)))
         const paidElsewhere = new Set(invites.filter((i) => relId(i.squad) !== s.id && i.status === 'paid' && teams.some((x) => x.id === relId(i.squad))).map((i) => relId(i.participant)))
-        const players = (await tournamentPlayers(p, { birthYears: years, q: sp.q, who })).filter((k) => !k.participantId || !here.has(k.participantId))
+        // One row per child: a child is hidden once any of their player records is in this team
+        const ids = (k: { participantId: number | null; sameAs: number[] }) => (k.participantId ? [k.participantId, ...k.sameAs] : [])
+        const players = (await tournamentPlayers(p, { birthYears: years, q: sp.q, who, tournament: t.id })).filter((k) => !ids(k).some((x) => here.has(x)))
+        const combined = players.filter((k) => k.sameAs.length).length
         return (
           <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]" aria-label="Invite players">
             <div className="border border-line p-4">
@@ -146,22 +149,23 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
                 <label className="grid gap-1 text-xs text-muted">Players<select name="who" defaultValue={who} className={input}><option value="all">All players</option><option value="rfa">RFA players only</option><option value="eagles">Rowville Eagles players only</option><option value="trials">Eagles trial players only</option></select></label>
                 <button className={btn2}>Filter</button>
               </form>
+              {combined > 0 && <p className="mt-3 text-xs text-muted" data-combined={combined}>{combined} {combined === 1 ? 'child has' : 'children have'} more than one player record, so {combined === 1 ? 'they’re' : 'they’re each'} shown once (marked “records”) and get one invite. <Link href="/management/players/duplicates" className="underline">Review possible duplicates</Link></p>}
               <form action={invite} className="mt-4 space-y-3" aria-label="Invite ticked players">
                 {hidden}
                 {players.length ? (
                   <ul className="grid gap-1 sm:grid-cols-2">
                     {players.map((k) => {
                       const by = birthYearOf(k.dateOfBirth)
-                      const other = k.participantId ? alsoIn.get(k.participantId)?.join(', ') : undefined
+                      const other = [...new Set(ids(k).flatMap((x) => alsoIn.get(x) ?? []))].join(', ') || undefined
                       return (
-                        <li key={k.key} data-invitable={k.key} data-paid-elsewhere={k.participantId && paidElsewhere.has(k.participantId) ? '' : undefined}><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="player" value={k.key} aria-label={`Invite ${k.firstName} ${k.lastName}`} /> {k.firstName} {k.lastName} <span className="text-xs text-muted">{by ? `${by} · ${groupLabel(by)}` : ''}{k.rfa ? ' · RFA' : ''}{k.eagles ? ' · Eagles' : ''}{k.trial ? ' · Trial' : ''}{other ? ` · in ${other}` : ''}</span></label></li>
+                        <li key={k.key} data-invitable={k.key} data-paid-elsewhere={ids(k).some((x) => paidElsewhere.has(x)) ? '' : undefined} data-records={k.sameAs.length + 1}><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="player" value={k.key} aria-label={`Invite ${k.firstName} ${k.lastName}`} /> {k.firstName} {k.lastName} <span className="text-xs text-muted">{by ? `${by} · ${groupLabel(by)}` : ''}{k.rfa ? ' · RFA' : ''}{k.eagles ? ' · Eagles' : ''}{k.trial ? ' · Trial' : ''}{other ? ` · in ${other}` : ''}</span>{k.sameAs.length > 0 && <span className="border border-line px-1.5 text-[11px] text-muted" title="This child has more than one player record (e.g. added by two parents). They’re shown once and get one invite.">{k.sameAs.length + 1} records</span>}</label></li>
                       )
                     })}
                   </ul>
                 ) : <p className="text-sm text-muted">No players match.</p>}
                 <div className="flex flex-wrap gap-2">
                   <button className={btn} disabled={!players.length || !room || !open}>Invite ticked players</button>
-                  {players.some((k) => k.participantId && paidElsewhere.has(k.participantId)) && <button formAction={addNoCharge} className={btn2} disabled={!room}>Add with no extra charge</button>}
+                  {players.some((k) => ids(k).some((x) => paidElsewhere.has(x))) && <button formAction={addNoCharge} className={btn2} disabled={!room}>Add with no extra charge</button>}
                 </div>
                 <p className="text-xs text-muted">Players already in another team here: “Invite ticked players” sends a normal invite, so they pay this team’s fee as well. “Add with no extra charge” is for players confirmed (paid) in another team: they’re confirmed in this team straight away without paying again, and their family is emailed.</p>
                 {!open && <p className="text-xs text-muted">The RSVP deadline has passed. Move it later in Tournament details to invite more players.</p>}
