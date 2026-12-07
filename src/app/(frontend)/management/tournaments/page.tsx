@@ -73,6 +73,7 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
           <ul className="mt-3 grid gap-3 sm:grid-cols-2" aria-label="Past tournaments">{past.map(card)}</ul>
         </details>
       )}
+      <p className="text-sm text-muted">Same child listed twice? <Link href="/management/players/duplicates" className="underline">Possible duplicate players</Link></p>
     </div>
   )
 }

@@ -93,8 +93,13 @@ export async function invite(fd: FormData) {
   try {
     const p = await payload()
     const { resolveInvitees } = await import('@/tournaments/service')
-    const r = await invitePlayers(p, squad, await resolveInvitees(p, keys), me!)
-    msg = `Invite sent to ${r.invited} famil${r.invited === 1 ? 'y' : 'ies'} (email + phone notification)${r.skipped ? ` · ${r.skipped} already invited` : ''}.`
+    // One invite per child, even when a child has more than one player record
+    const { oneInvitePerChild } = await import('@/players/duplicate-service')
+    const g = await oneInvitePerChild(p, squad, await resolveInvitees(p, keys))
+    if (!g.keep.length) go(back, 'error', g.already.length ? `${g.already.join(', ')} ${g.already.length === 1 ? 'is' : 'are'} already in this team (under another player record for the same child).` : 'Tick the players to invite.')
+    const r = await invitePlayers(p, squad, g.keep, me!)
+    const extra = [r.skipped && `${r.skipped} already invited`, g.already.length && `${g.already.join(', ')} already in this team under another player record`, g.doubled && `${g.doubled} ticked twice (same child)`].filter(Boolean)
+    msg = `Invite sent to ${r.invited} famil${r.invited === 1 ? 'y' : 'ies'} (email + phone notification)${extra.length ? ` · ${extra.join(' · ')}` : ''}.`
   } catch (e) {
     if (!(e instanceof TournamentError)) throw e
     go(back, 'error', e.message)

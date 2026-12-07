@@ -949,6 +949,15 @@ export interface Participant {
    */
   referralCode?: string | null;
   fullName?: string | null;
+  distinctFrom?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   firstName: string;
   lastName: string;
   dateOfBirth: string;
@@ -6825,6 +6834,7 @@ export interface ParticipantsSelect<T extends boolean = true> {
       };
   referralCode?: T;
   fullName?: T;
+  distinctFrom?: T;
   firstName?: T;
   lastName?: T;
   dateOfBirth?: T;
