@@ -48,7 +48,11 @@ export async function cancelRegistration(_prev: TermStaffState, fd: FormData): P
 export type BoardState = TermStaffState & { needReason?: string[]; blocked?: string[]; warnings?: string[] }
 
 const ids = (fd: FormData) => fd.getAll('ids').map(Number).filter(Boolean)
-const done = () => revalidatePath('/management/academy/terms')
+// Term setup shows the same coaches and groups
+const done = () => {
+  revalidatePath('/management/academy/terms')
+  revalidatePath('/management/guide')
+}
 
 export async function moveAction(_prev: BoardState, fd: FormData): Promise<BoardState> {
   const user = await staff()

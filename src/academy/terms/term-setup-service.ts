@@ -8,6 +8,8 @@ import { localToUtc, localYmd } from '../../lib/time'
 import { WEEKDAYS } from '../constants'
 import { ageGroupsOf, keyFromLabel, type AgeGroup, type GroupSlot } from './age-groups'
 import { carryGroups, groupSessionRange, setupSteps, suggestedNoSessionDates } from './term-setup'
+import { clashMap } from './board-data'
+import { pickWindow } from './year-picks'
 
 const q = { overrideAccess: true, depth: 0 } as const
 const idOf = (v: unknown) => (v && typeof v === 'object' ? (v as { id: number }).id : ((v as number | null | undefined) ?? null))
@@ -265,3 +267,71 @@ export async function setOpen(p: Payload, programId: number, open: boolean) {
   await p.update({ ...q, collection: 'programs', id: programId, data: { status: open ? 'open' : 'draft', ...(open ? {} : { autoOpen: false }) } })
 }
 
+
+// ── Step 4: coaches (the pickers use Management → Academy terms' actions) ──────────────────────
+
+/** Coaches to choose from, clash / away warnings, who's booked on each time and group, and availability given. */
+export async function loadCoaching(p: Payload, term: AcademyTerm, program: Program, slots: AcademyTermSlot[]) {
+  const [{ docs: coachDocs }, { docs: regs }, { totalDocs: submitted }] = await Promise.all([
+    p.find({ ...q, collection: 'academy-coaches', where: { active: { equals: true } }, sort: 'displayName', limit: 200, pagination: false }),
+    slots.length ? p.find({ ...q, collection: 'academy-registrations', where: { slot: { in: slots.map((s) => s.id) }, status: { in: ['paid', 'pending_payment'] } }, limit: 5000, pagination: false, select: { slot: true, groupId: true } }) : Promise.resolve({ docs: [] as { slot?: unknown; groupId?: string | null }[] }),
+    p.count({ ...q, collection: 'academy-availability', where: { term: { equals: term.id }, submittedAt: { exists: true } } }),
+  ])
+  const coaches = coachDocs.map((c) => ({ id: c.id, name: c.displayName }))
+  const clashes = await clashMap(p, program, slots, new Map(coaches.map((c) => [c.id, c.name])))
+  const booked = new Map<string, number>()
+  for (const r of regs) {
+    const sid = idOf(r.slot)
+    booked.set(String(sid), (booked.get(String(sid)) ?? 0) + 1)
+    if (r.groupId) booked.set(`${sid}:${r.groupId}`, (booked.get(`${sid}:${r.groupId}`) ?? 0) + 1)
+  }
+  return { coaches, clashes, booked, submitted }
+}
+
+// ── The whole year ──────────────────────────────────────────────────────────────────────────
+
+/** Years with school terms worth setting up (for the "Whole year" tabs). */
+export const setupYears = (terms: Pick<AcademyTerm, 'startDate'>[]) => [...new Set(terms.map((t) => Number(localYmd(new Date(t.startDate)).slice(0, 4))))].sort()
+
+/** A year's four terms side by side, and its full-year program with the families still to pick their days. */
+export async function loadYear(p: Payload, year: number, now = new Date()) {
+  const { docs: terms } = await p.find({ ...q, collection: 'academy-terms', where: { year: { equals: year }, category: { not_equals: 'school-holidays' } }, sort: 'startDate', limit: 8, pagination: false })
+  const rows = []
+  for (const t of terms as AcademyTerm[]) {
+    const d = await loadSetup(p, t.id, now)
+    if (!d) continue
+    const { program, slots } = d
+    const active = slots.filter((s) => s.active !== false)
+    const announcement = program ? (await p.find({ ...q, collection: 'announcements', where: { program: { equals: program.id }, kind: { equals: 'open' } }, sort: '-createdAt', limit: 1, pagination: false })).docs[0] ?? null : null
+    rows.push({
+      ...d,
+      places: active.length && active.every((s) => s.capacity) ? active.reduce((n, s) => n + (s.capacity ?? 0), 0) : null,
+      announcement: announcement ? { id: announcement.id, status: announcement.status, scheduledFor: announcement.scheduledFor ?? null, sentAt: announcement.sentAt ?? null } : null,
+      picks: pickWindow(t),
+    })
+  }
+  const programIds = rows.map((r) => r.program?.id).filter(Boolean) as number[]
+  const fy = programIds.length ? ((await p.find({ ...q, collection: 'programs', where: { type: { equals: 'academy-year' }, yearPrograms: { in: programIds } }, sort: '-createdAt', limit: 1, pagination: false })).docs[0] as Program | undefined) ?? null : null
+  // Full-year families: one per child (2-a-week terms have a row per night)
+  const kids = async (where: Record<string, unknown>) => {
+    const { docs } = await p.find({ ...q, collection: 'academy-registrations', where: { fullYear: { equals: true }, ...where }, limit: 5000, pagination: false, select: { account: true, player: true } })
+    return new Set(docs.map((r) => `${idOf(r.account)}|${r.player?.firstName}|${r.player?.dateOfBirth}`.toLowerCase())).size
+  }
+  const first = rows[0]?.program
+  const fullYear = fy
+    ? {
+        id: fy.id,
+        title: fy.title,
+        status: fy.status,
+        discountPct: fy.discountPct ?? 10,
+        players: first ? await kids({ program: { equals: first.id }, status: { equals: 'paid' } }) : 0,
+        later: await Promise.all(rows.slice(1).filter((r) => r.program).map(async (r) => ({
+          term: r.term.name,
+          opens: r.picks?.opens.toISOString() ?? null,
+          waiting: await kids({ program: { equals: r.program!.id }, status: { equals: 'paid' }, yearPick: { equals: 'waiting' } }),
+          toPlace: await kids({ program: { equals: r.program!.id }, status: { equals: 'paid' }, slot: { exists: false }, yearPick: { equals: 'to-place' } }),
+        }))),
+      }
+    : null
+  return { year, rows, fullYear }
+}

@@ -20,7 +20,11 @@ export type SetupProgram = AgeGroupProgram & {
   noSessionDates?: NoSessionDate[] | null
 }
 export type StepState = { done: boolean; summary: string; issues: string[] }
-export type SetupSteps = { dates: StepState; groups: StepState; times: StepState; open: StepState }
+export type SetupSteps = { dates: StepState; groups: StepState; times: StepState; coaches: StepState; open: StepState }
+
+type CoachRef = number | { id: number }
+/** A training time with the coaches for the whole time and/or for each group within it. */
+export type CoachedSlot = GroupSlot & { label?: string; coaches?: CoachRef[] | null; groups?: { id?: string | null; name: string; coaches?: CoachRef[] | null }[] | null }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -65,8 +69,27 @@ export function carryGroups(groups: AgeGroup[], years: number): AgeGroup[] {
   return groups.map((g) => ({ ...g, birthYears: g.birthYears.map((y) => y + years) }))
 }
 
+/**
+ * Coaches for each training time that's taking bookings: a time is covered when it has a coach for the whole
+ * time, or when it's split into groups and every group has a coach.
+ */
+export function coachCoverage(slots: CoachedSlot[], groups: Pick<AgeGroup, 'key' | 'label'>[] = []) {
+  const active = slots.filter((s) => s.active !== false)
+  const missing: string[] = []
+  let covered = 0
+  for (const s of active) {
+    const name = `${groups.find((g) => g.key === s.ageGroup)?.label ?? s.label ?? ''} ${s.weekday} ${s.startTime}`.trim()
+    const whole = (s.coaches ?? []).length > 0
+    const empty = (s.groups ?? []).filter((g) => !(g.coaches ?? []).length)
+    if (whole || ((s.groups ?? []).length > 0 && !empty.length)) covered++
+    else if ((s.groups ?? []).length) missing.push(...empty.map((g) => `${name}, ${g.name}: no coach yet.`))
+    else missing.push(`${name}: no coach yet.`)
+  }
+  return { total: active.length, covered, missing }
+}
+
 /** The done marks and what still needs doing, step by step. */
-export function setupSteps(term: SetupTerm, program: SetupProgram | null, slots: (GroupSlot & { label?: string })[], now = new Date()): SetupSteps {
+export function setupSteps(term: SetupTerm, program: SetupProgram | null, slots: CoachedSlot[], now = new Date()): SetupSteps {
   const datesSet = Boolean(term.startDate && term.endDate)
   const suggested = suggestedNoSessionDates(term, program?.noSessionDates)
   const dates: StepState = {
@@ -80,7 +103,7 @@ export function setupSteps(term: SetupTerm, program: SetupProgram | null, slots:
   }
   if (!program) {
     const none: StepState = { done: false, summary: 'No term program yet', issues: ['Create the term program first.'] }
-    return { dates, groups: none, times: none, open: none }
+    return { dates, groups: none, times: none, coaches: none, open: none }
   }
   const ageGroups = program.pricingMode === 'age-groups' ? ageGroupsOf(program) : []
   const twoAWeek = (program.perWeek ?? '1-2') !== '1'
@@ -101,6 +124,12 @@ export function setupSteps(term: SetupTerm, program: SetupProgram | null, slots:
   // Only the missing-time issues stop the step being done; the others are worth a look
   const timesDone = ageGroups.length > 0 && ageGroups.every((g) => slotsOfGroup(active, g).length)
   const times: StepState = { done: timesDone, summary: plural(active.length, 'training time'), issues: timeIssues }
+  const cover = coachCoverage(slots, ageGroups)
+  const coaches: StepState = {
+    done: timesDone && cover.total > 0 && cover.covered === cover.total,
+    summary: cover.total ? `${cover.covered} of ${plural(cover.total, 'time')} with coaches` : 'No training times yet',
+    issues: cover.total ? cover.missing : ['Add the training times first.'],
+  }
   const opensAt = program.opensAt ? new Date(program.opensAt) : null
   const scheduled = program.status === 'draft' && program.autoOpen !== false && opensAt && opensAt > now
   const isOpen = program.status === 'open' || program.status === 'full'
@@ -109,5 +138,5 @@ export function setupSteps(term: SetupTerm, program: SetupProgram | null, slots:
     summary: isOpen ? 'Taking bookings' : scheduled ? 'Opens on its own' : program.status === 'closed' ? 'Closed' : 'Not open yet',
     issues: isOpen || scheduled ? [] : ['Choose when bookings open, or open them now.'],
   }
-  return { dates, groups, times, open }
+  return { dates, groups, times, coaches, open }
 }

@@ -2,23 +2,26 @@
 
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import { after } from 'next/server'
 import { payload } from '@/lib/payload'
 import { managementOrNull } from '@/lib/management'
 import * as setup from '@/academy/terms/term-setup-service'
+import { AnnounceError, runAnnouncements, saveTermAnnouncement, type AnnounceWhen } from '@/academy/announcements'
 
 const s = (fd: FormData, k: string) => String(fd.get(k) ?? '').trim()
 const n = (fd: FormData, k: string) => Number(fd.get(k))
 
 /** Run one change, then back to the term's page at the step that changed, with a message. */
-async function run(fd: FormData, step: string, fn: (p: Awaited<ReturnType<typeof payload>>) => Promise<string>) {
+async function run(fd: FormData, step: string, fn: (p: Awaited<ReturnType<typeof payload>>, userId: number) => Promise<string>) {
   const term = n(fd, 'term')
   const back = (kind: 'done' | 'error', msg: string): never => redirect(`/management/guide?term=${term}&${kind}=${encodeURIComponent(msg)}#${step}`)
-  if (!(await managementOrNull())) back('error', 'Management only.')
+  const user = await managementOrNull()
+  if (!user) back('error', 'Management only.')
   let msg = ''
   try {
-    msg = await fn(await payload())
+    msg = await fn(await payload(), user!.id)
   } catch (e) {
-    if (e instanceof setup.SetupError) back('error', e.message)
+    if (e instanceof setup.SetupError || e instanceof AnnounceError) back('error', e.message)
     // Payload validation messages (e.g. a year of birth in two groups) are written for people
     if (e instanceof Error && (e as { status?: number }).status === 400) back('error', e.message)
     throw e
@@ -126,6 +129,18 @@ export async function openNowAction(fd: FormData) {
   await run(fd, 'open', async (p) => {
     const open = s(fd, 'open') === 'on'
     await setup.setOpen(p, n(fd, 'program'), open)
+    // Opening makes the announcement due: send it now rather than at the next scheduled check
+    if (open) after(async () => { await runAnnouncements(p).catch((e) => p.logger.error({ err: e, msg: 'Announcements failed' })) })
     return open ? 'Bookings are open. Families can book at /academy/book.' : 'Bookings closed (back to draft — families can’t book).'
+  })
+}
+
+export async function saveAnnouncementAction(fd: FormData) {
+  await run(fd, 'announce', async (p, userId) => {
+    const when = (['auto', 'approve', 'none'].includes(s(fd, 'when')) ? s(fd, 'when') : 'approve') as AnnounceWhen
+    const a = await saveTermAnnouncement(p, n(fd, 'program'), { subject: s(fd, 'subject'), message: s(fd, 'message'), smsText: s(fd, 'smsText'), when }, userId)
+    if (a.status === 'scheduled' && a.scheduledFor) after(async () => { await runAnnouncements(p).catch((e) => p.logger.error({ err: e, msg: 'Announcements failed' })) })
+    revalidatePath('/management/announcements')
+    return when === 'none' ? 'No announcement will be sent for this term.' : when === 'auto' ? (a.scheduledFor ? 'Saved — sending to families now.' : 'Saved — it goes to families when bookings open.') : 'Saved — it waits for your approval on the Announcements page.'
   })
 }

@@ -49,11 +49,13 @@ export function GroupsTable({ rows: initial, perWeek: initialPerWeek }: { rows: 
                 <tr key={i} data-group-row={r.label || `new-${i}`}>
                   <td className="px-2 py-2 align-top">
                     <input type="hidden" name="key" value={r.key} />
+                    {/* 1 a week only: the 2-a-week price is kept as it was (inside a cell — a <tr> can't hold an input) */}
+                    {!two && <input type="hidden" name="price2" value={r.price2} />}
                     <input name="label" value={r.label} onChange={(e) => set(i, 'label', e.target.value)} placeholder="U7" aria-label={`Age group ${i + 1} name`} className={input} />
                   </td>
                   <td className="px-2 py-2 align-top"><input name="years" value={r.years} onChange={(e) => set(i, 'years', e.target.value)} placeholder="2020, 2021" aria-label={`${r.label || `Age group ${i + 1}`} years of birth`} className={input} /></td>
                   <td className="px-2 py-2 align-top"><input name="price1" value={r.price1} onChange={(e) => set(i, 'price1', e.target.value)} inputMode="decimal" placeholder="25" aria-label={`${r.label || `Age group ${i + 1}`} price 1 a week`} className={input} /></td>
-                  {two ? <td className="px-2 py-2 align-top"><input name="price2" value={r.price2} onChange={(e) => set(i, 'price2', e.target.value)} inputMode="decimal" placeholder="20" aria-label={`${r.label || `Age group ${i + 1}`} price 2 a week`} className={input} /></td> : <input type="hidden" name="price2" value={r.price2} />}
+                  {two ? <td className="px-2 py-2 align-top"><input name="price2" value={r.price2} onChange={(e) => set(i, 'price2', e.target.value)} inputMode="decimal" placeholder="20" aria-label={`${r.label || `Age group ${i + 1}`} price 2 a week`} className={input} /></td> : null}
                   <td className="px-2 py-2 align-top text-xs" data-group-total={r.label}>
                     {!r.key || (!r.one && !r.two) ? <span className="text-muted">Add training times to see the total</span> : (
                       <>

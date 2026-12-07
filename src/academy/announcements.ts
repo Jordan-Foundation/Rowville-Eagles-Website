@@ -7,6 +7,7 @@ import { sendMarketingEmail, sendMarketingSms } from '../lib/marketing'
 import { siteUrl } from '../lib/payments'
 import { smsBody } from '../promotions/audience'
 import { isPerTerm } from './terms/pricing'
+import { ageGroupPriceLine, bookPath, groupPriceRows } from './terms/announce-text'
 
 const q = { overrideAccess: true, depth: 0 } as const
 const idOf = (v: unknown) => (v && typeof v === 'object' ? (v as { id: number }).id : (v as number | null))
@@ -22,6 +23,8 @@ const yearOf = (p: Pick<Program, 'startDate'>) => (p.startDate ? Number(localYmd
 
 /** "$400 for the term (2 sessions a week)" / "$25 a session (2 nights a week: $20 a session)" */
 export function priceLine(p: Program) {
+  const byAge = ageGroupPriceLine(p)
+  if (byAge) return byAge
   if (isPerTerm(p)) return `${formatAUD(p.termPrice ?? 400)} for the term (2 sessions a week), pro-rata if you join late`
   if (p.pricePerSession != null) return `${formatAUD(p.pricePerSession)} a session${p.twoNightPricePerSession != null ? ` (2 nights a week: ${formatAUD(p.twoNightPricePerSession)} a session)` : ''}`
   return formatAUD(p.price ?? 0)
@@ -41,9 +44,10 @@ export async function draftContent(p: Payload, program: Program, kind: 'open' | 
   const message = [
     kind === 'open' ? `Registrations for ${program.title} are now open.` : `${program.title} starts ${starts} and places are filling — there’s still time to register.`,
     `Training starts ${starts}. ${priceLine(program)}.`,
+    program.pricingMode === 'age-groups' ? ((program.perWeek ?? '1-2') !== '1' ? 'Choose 1 or 2 sessions a week, pick your child’s days and pay online in a few minutes.' : 'Pick your child’s training day and pay online in a few minutes.') : '',
     fy ? `Or book the full year — all four terms in one payment — and save ${fy.discountPct ?? 10}%.` : '',
   ].filter(Boolean).join('\n\n')
-  const smsText = `${program.title} registrations are ${kind === 'open' ? 'open' : 'still open'}: ${priceLine(program).split(',')[0]}. Register at ${siteUrl()}/programs/${program.slug}`
+  const smsText = `${program.title} registrations are ${kind === 'open' ? 'open' : 'still open'}: ${priceLine(program).split(',')[0]}. Register at ${siteUrl()}${bookPath(program)}`
   return { subject, message, smsText, fullYearSlug: fy?.slug ?? null }
 }
 
@@ -57,9 +61,11 @@ export async function emailBlocks(p: Payload, a: Pick<Announcement, 'subject' | 
       ['Program', program.title],
       ['Starts', program.startDate ? formatDate(program.startDate, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '—'],
       ['Price', priceLine(program)],
+      ...groupPriceRows(program),
+      ...(program.location ? ([['Where', program.location]] as [string, string][]) : []),
       ...(fy ? ([['Full year', `${fy.title} — save ${fy.discountPct ?? 10}%`]] as [string, string][]) : []),
     ],
-    cta: { label: 'Register now', href: `${siteUrl()}/programs/${program.slug}` },
+    cta: { label: 'Register now', href: `${siteUrl()}${bookPath(program)}` },
   }]
 }
 
@@ -70,8 +76,10 @@ export async function emailBlocks(p: Payload, a: Pick<Announcement, 'subject' | 
 export async function announceOpening(p: Payload, programId: number, now = new Date()) {
   const program = await p.findByID({ collection: 'programs', id: programId, ...q })
   if (program.type !== 'academy-term') return null
-  const { totalDocs } = await p.count({ collection: 'announcements', where: { program: { equals: programId }, kind: { equals: 'open' } }, overrideAccess: true })
-  if (totalDocs) return null
+  const { docs: had } = await p.find({ pagination: false, collection: 'announcements', where: { program: { equals: programId }, kind: { equals: 'open' } }, sort: '-createdAt', limit: 1, ...q })
+  // Written ahead on Term setup to go when bookings open: due now
+  if (had[0]?.status === 'scheduled' && !had[0].scheduledFor) return p.update({ collection: 'announcements', id: had[0].id, data: { scheduledFor: now.toISOString() }, ...q })
+  if (had.length) return null
   const year = yearOf(program)
   const approvedThisYear = (await p.count({ collection: 'announcements', where: { year: { equals: year }, kind: { equals: 'open' }, status: { in: ['scheduled', 'sending', 'sent'] } }, overrideAccess: true })).totalDocs > 0
   const c = await draftContent(p, program, 'open')
@@ -103,12 +111,25 @@ export async function announcementAudience(p: Payload, a: Pick<Announcement, 'ki
 export async function approveAnnouncement(p: Payload, id: number, by: number, edits?: { subject?: string; message?: string; smsText?: string }) {
   const a = await p.findByID({ collection: 'announcements', id, ...q })
   if (a.status !== 'needs-approval') throw new Error('This announcement has already been dealt with.')
-  await p.update({ collection: 'announcements', id, data: { ...edits, status: 'scheduled', approvedBy: by, scheduledFor: new Date().toISOString() }, ...q })
-  return sendAnnouncement(p, id)
+  // Approved before bookings open: it goes when they open
+  const waiting = a.kind === 'open' && !(await isOpen(p, idOf(a.program)!))
+  await p.update({ collection: 'announcements', id, data: { ...edits, status: 'scheduled', approvedBy: by, scheduledFor: waiting ? null : new Date().toISOString() }, ...q })
+  return waiting ? null : sendAnnouncement(p, id)
+}
+
+async function isOpen(p: Payload, programId: number) {
+  const program = await p.findByID({ collection: 'programs', id: programId, ...q, disableErrors: true })
+  return program?.status === 'open' || program?.status === 'full'
 }
 
 /** Start sending: claim it, fix the audience, then send (carries on later if it runs out of time). */
 export async function sendAnnouncement(p: Payload, id: number) {
+  // "Registrations are open" never goes before the term is open (it waits for the opening)
+  const pending = await p.findByID({ collection: 'announcements', id, ...q })
+  if (pending.kind === 'open' && pending.status === 'scheduled' && !(await isOpen(p, idOf(pending.program)!))) {
+    await p.update({ collection: 'announcements', id, data: { scheduledFor: null }, ...q })
+    return null
+  }
   const claimed = await p.update({ collection: 'announcements', where: { id: { equals: id }, status: { equals: 'scheduled' } }, data: { status: 'sending', sentAt: new Date().toISOString() }, ...q })
   if (!claimed.docs.length) return null
   const a = claimed.docs[0]
@@ -165,3 +186,44 @@ export async function runAnnouncements(p: Payload, now = new Date()) {
   for (const a of going) await continueAnnouncement(p, a.id, 120_000).catch((e) => p.logger.error({ err: e, msg: `Announcement ${a.id} could not continue` }))
   return { sent: due.length, continued: going.length }
 }
+
+// ── Term setup: the announcement written ahead of the opening ─────────────────────────────────
+
+export type AnnounceWhen = 'auto' | 'approve' | 'none'
+
+/** The term's "registrations are open" announcement (the latest), if there is one. */
+export async function termAnnouncement(p: Payload, programId: number) {
+  const { docs } = await p.find({ pagination: false, collection: 'announcements', where: { program: { equals: programId }, kind: { equals: 'open' } }, sort: '-createdAt', limit: 1, ...q })
+  return docs[0] ?? null
+}
+
+/** Whether the year's first announcement has been approved yet (after that they can go automatically). */
+export async function approvedThisYear(p: Payload, program: Program) {
+  return (await p.count({ collection: 'announcements', where: { year: { equals: yearOf(program) }, kind: { equals: 'open' }, status: { in: ['scheduled', 'sending', 'sent'] } }, overrideAccess: true })).totalDocs > 0
+}
+
+/**
+ * Save the announcement from Term setup: send automatically when bookings open (or straight away if they're
+ * open), hold it for approval on the Announcements page, or don't send one for this term.
+ */
+export async function saveTermAnnouncement(p: Payload, programId: number, d: { subject: string; message: string; smsText: string; when: AnnounceWhen }, by: number) {
+  const program = await p.findByID({ collection: 'programs', id: programId, ...q })
+  if (d.when !== 'none' && (!d.subject.trim() || !d.message.trim())) throw new AnnounceError('The subject and email message can’t be empty.')
+  const had = await termAnnouncement(p, programId)
+  if (had && (had.status === 'sending' || had.status === 'sent')) throw new AnnounceError('This term’s announcement has already been sent.')
+  const open = program.status === 'open' || program.status === 'full'
+  const status = d.when === 'none' ? ('cancelled' as const) : d.when === 'auto' ? ('scheduled' as const) : ('needs-approval' as const)
+  const data = {
+    subject: d.subject.trim().slice(0, 200) || (had?.subject ?? program.title),
+    message: d.message.trim().slice(0, 4000) || (had?.message ?? program.title),
+    smsText: d.smsText.trim().slice(0, 300),
+    status,
+    approvedBy: d.when === 'auto' ? by : null,
+    scheduledFor: d.when === 'auto' && open ? new Date().toISOString() : null,
+  }
+  return had
+    ? p.update({ collection: 'announcements', id: had.id, data, ...q })
+    : p.create({ collection: 'announcements', data: { ...data, program: programId, kind: 'open', year: yearOf(program) }, ...q })
+}
+
+export class AnnounceError extends Error {}

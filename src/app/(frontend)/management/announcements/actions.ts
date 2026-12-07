@@ -22,7 +22,8 @@ export async function announcementAction(fd: FormData) {
     switch (String(fd.get('do'))) {
       case 'approve': {
         const r = await approveAnnouncement(p, id, user.id, edits)
-        msg = r ? `Sent — ${r.email.sent} email${r.email.sent === 1 ? '' : 's'} and ${r.sms.sent} text${r.sms.sent === 1 ? '' : 's'}${r.finished ? '' : ' so far (the rest go out shortly)'}. A reminder goes to families who haven’t registered in a week.` : 'Already sending.'
+        const fresh = await p.findByID({ collection: 'announcements', id, overrideAccess: true, depth: 0 })
+        msg = !r && fresh.status === 'scheduled' && !fresh.scheduledFor ? 'Approved — it goes to families when bookings open.' : r ? `Sent — ${r.email.sent} email${r.email.sent === 1 ? '' : 's'} and ${r.sms.sent} text${r.sms.sent === 1 ? '' : 's'}${r.finished ? '' : ' so far (the rest go out shortly)'}. A reminder goes to families who haven’t registered in a week.` : 'Already sending.'
         break
       }
       case 'cancel':
