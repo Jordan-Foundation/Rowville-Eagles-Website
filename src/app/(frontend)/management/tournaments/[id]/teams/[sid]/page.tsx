@@ -9,7 +9,7 @@ import type { Team } from '@/payload-types'
 import { CopyText } from '@/components/CopyText'
 import { DownloadCsv } from '@/components/management/DownloadCsv'
 import { NoticeForm } from '@/app/(frontend)/teams/[slug]/TeamForms'
-import { createTeamPage, deleteSquad, invite, joinLinkAction, reinvite, updateSquad, withdrawInvite } from '../../../actions'
+import { addNoCharge, createTeamPage, deleteSquad, invite, joinLinkAction, movePlayers, reinvite, updateSquad, withdrawInvite } from '../../../actions'
 import { loadTournament, relId, whenText } from '../../../data'
 import { TEAM_TABS, tabOf, teamPath, tournamentPath } from '../../../paths'
 
@@ -40,6 +40,11 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
   const limit = squadLimit(t, s)
   const room = openPlaces(limit, list)
   const open = new Date(t.rsvpDeadline) > new Date()
+  const ACTIVE = ['invited', 'accepted', 'paid']
+  const teamName = (sq: unknown) => teams.find((x) => x.id === relId(sq))?.name ?? 'another team'
+  /** Other teams at this tournament each player is in (invited, accepted or confirmed). */
+  const alsoIn = new Map<number, string[]>()
+  for (const i of invites) if (relId(i.squad) !== s.id && ACTIVE.includes(i.status) && teams.some((x) => x.id === relId(i.squad))) alsoIn.set(relId(i.participant)!, [...(alsoIn.get(relId(i.participant)!) ?? []), `${teamName(i.squad)}${i.status === 'paid' ? '' : ' (not confirmed)'}`])
   const team = s.team ? ((await p.findByID({ collection: 'teams', id: relId(s.team)!, depth: 0, overrideAccess: true, disableErrors: true })) as Team | null) : null
   const hidden = (
     <>
@@ -73,6 +78,8 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
 
       {tab === 'players' && (() => {
         const expired = list.filter((i) => i.status === 'expired')
+        const movable = list.filter((i) => ACTIVE.includes(i.status))
+        const others = teams.filter((x) => x.id !== s.id)
         return (
           <section className="space-y-4" aria-label="Players">
             {expired.length > 0 && (
@@ -89,22 +96,33 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
             )}
             <div className="overflow-x-auto border border-line">
               <table className="w-full text-sm">
-                <thead className="text-left text-xs text-muted"><tr><th className="px-3 py-2 font-medium">Player</th><th className="px-3 py-2 font-medium">Born</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 font-medium" /></tr></thead>
+                <thead className="text-left text-xs text-muted"><tr><th className="w-8 px-3 py-2 font-medium"><span className="sr-only">Tick to move</span></th><th className="px-3 py-2 font-medium">Player</th><th className="px-3 py-2 font-medium">Born</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 font-medium" /></tr></thead>
                 <tbody className="divide-y divide-line">
                   {list.length ? list.map((i) => (
                     <tr key={i.id} data-invite={i.playerName} data-status={i.status}>
-                      <td className="px-3 py-2">{i.playerName}</td>
+                      <td className="px-3 py-2">{ACTIVE.includes(i.status) && others.length > 0 && <input type="checkbox" name="invite" value={i.id} form="move-form" aria-label={`Tick ${i.playerName} to move`} />}</td>
+                      <td className="px-3 py-2">{i.playerName}{alsoIn.has(relId(i.participant)!) && <span className="block text-xs text-muted" data-also-in>Also in {alsoIn.get(relId(i.participant)!)!.join(', ')}</span>}</td>
                       <td className="px-3 py-2">{i.birthYear ?? ''}</td>
-                      <td className="px-3 py-2">{LABEL[i.status] ?? i.status}{i.reminderAt && i.status === 'invited' ? ' · reminded' : ''}{i.paidAt && i.status === 'paid' ? <span className="text-xs text-muted"> · {formatDate(i.paidAt, { day: 'numeric', month: 'short' })}</span> : null}</td>
+                      <td className="px-3 py-2">{LABEL[i.status] ?? i.status}{i.reminderAt && i.status === 'invited' ? ' · reminded' : ''}{i.paidAt && i.status === 'paid' ? <span className="text-xs text-muted"> · {formatDate(i.paidAt, { day: 'numeric', month: 'short' })}</span> : null}{i.feeNote && <span className="block text-xs text-muted" data-fee-note>{i.feeNote}</span>}</td>
                       <td className="px-3 py-2 text-right">
                         {['invited', 'accepted'].includes(i.status) && <form action={withdrawInvite}>{hidden}<input type="hidden" name="invite" value={i.id} /><button className="text-xs underline">Withdraw</button></form>}
                         {i.status === 'expired' && open && <form action={reinvite}>{hidden}<input type="hidden" name="invite" value={i.id} /><button className="text-xs underline" disabled={!room} aria-label={`Re-invite ${i.playerName}`}>Re-invite</button></form>}
                       </td>
                     </tr>
-                  )) : <tr><td colSpan={4} className="px-3 py-3 text-muted">Nobody invited yet. <Link href={teamPath(t.id, s.id, 'invite')} className="underline">Invite players</Link></td></tr>}
+                  )) : <tr><td colSpan={5} className="px-3 py-3 text-muted">Nobody invited yet. <Link href={teamPath(t.id, s.id, 'invite')} className="underline">Invite players</Link></td></tr>}
                 </tbody>
               </table>
             </div>
+            {movable.length > 0 && others.length > 0 && (
+              <form id="move-form" action={movePlayers} className="flex flex-wrap items-end gap-3 border border-line p-3" aria-label="Move players">
+                {hidden}
+                <p className="w-full text-sm text-muted">Tick players above to move them to another team. Their place, payment and any invoice go with them; confirmed players move to the new team page.</p>
+                <label className="grid gap-1 text-xs text-muted">Move ticked players to<select name="to" required defaultValue="" className={input}><option value="" disabled>Choose a team</option>{others.map((x) => <option key={x.id} value={x.id}>{x.name} ({openPlaces(squadLimit(t, x), inTeam(x))} place{openPlaces(squadLimit(t, x), inTeam(x)) === 1 ? '' : 's'} left)</option>)}</select></label>
+                <label className="flex min-h-10 items-center gap-2 text-sm"><input type="checkbox" name="tell" defaultChecked /> Email the families</label>
+                <button className={btn}>Move players</button>
+              </form>
+            )}
+            {movable.length > 0 && others.length === 0 && <p className="text-sm text-muted">To move players, first <Link href={tournamentPath(t.id)} className="underline">create another team</Link> at this tournament.</p>}
             {team && <DownloadCsv list="team-members" params={{ team: team.id }} label="Download confirmed players (CSV)" />}
           </section>
         )
@@ -114,8 +132,7 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
         const years = sp.years !== undefined ? sp.years.split(/[\s,]+/).map(Number).filter(Boolean) : ((s.birthYears ?? []) as number[])
         const who = sp.who === 'rfa' || sp.who === 'eagles' || sp.who === 'trials' ? sp.who : 'all'
         const here = new Set(list.map((i) => relId(i.participant)))
-        const elsewhere = new Map<number, string>()
-        for (const i of invites) if (relId(i.squad) !== s.id && ['invited', 'accepted', 'paid'].includes(i.status)) elsewhere.set(relId(i.participant)!, teams.find((x) => x.id === relId(i.squad))?.name ?? 'another team')
+        const paidElsewhere = new Set(invites.filter((i) => relId(i.squad) !== s.id && i.status === 'paid' && teams.some((x) => x.id === relId(i.squad))).map((i) => relId(i.participant)))
         const players = (await tournamentPlayers(p, { birthYears: years, q: sp.q, who })).filter((k) => !k.participantId || !here.has(k.participantId))
         return (
           <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]" aria-label="Invite players">
@@ -134,14 +151,18 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
                   <ul className="grid gap-1 sm:grid-cols-2">
                     {players.map((k) => {
                       const by = birthYearOf(k.dateOfBirth)
-                      const other = k.participantId ? elsewhere.get(k.participantId) : undefined
+                      const other = k.participantId ? alsoIn.get(k.participantId)?.join(', ') : undefined
                       return (
-                        <li key={k.key} data-invitable={k.key}><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="player" value={k.key} aria-label={`Invite ${k.firstName} ${k.lastName}`} /> {k.firstName} {k.lastName} <span className="text-xs text-muted">{by ? `${by} · ${groupLabel(by)}` : ''}{k.rfa ? ' · RFA' : ''}{k.eagles ? ' · Eagles' : ''}{k.trial ? ' · Trial' : ''}{other ? ` · in ${other}` : ''}</span></label></li>
+                        <li key={k.key} data-invitable={k.key} data-paid-elsewhere={k.participantId && paidElsewhere.has(k.participantId) ? '' : undefined}><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="player" value={k.key} aria-label={`Invite ${k.firstName} ${k.lastName}`} /> {k.firstName} {k.lastName} <span className="text-xs text-muted">{by ? `${by} · ${groupLabel(by)}` : ''}{k.rfa ? ' · RFA' : ''}{k.eagles ? ' · Eagles' : ''}{k.trial ? ' · Trial' : ''}{other ? ` · in ${other}` : ''}</span></label></li>
                       )
                     })}
                   </ul>
                 ) : <p className="text-sm text-muted">No players match.</p>}
-                <button className={btn} disabled={!players.length || !room || !open}>Invite ticked players</button>
+                <div className="flex flex-wrap gap-2">
+                  <button className={btn} disabled={!players.length || !room || !open}>Invite ticked players</button>
+                  {players.some((k) => k.participantId && paidElsewhere.has(k.participantId)) && <button formAction={addNoCharge} className={btn2} disabled={!room}>Add with no extra charge</button>}
+                </div>
+                <p className="text-xs text-muted">Players already in another team here: “Invite ticked players” sends a normal invite, so they pay this team’s fee as well. “Add with no extra charge” is for players confirmed (paid) in another team: they’re confirmed in this team straight away without paying again, and their family is emailed.</p>
                 {!open && <p className="text-xs text-muted">The RSVP deadline has passed. Move it later in Tournament details to invite more players.</p>}
               </form>
             </div>
@@ -211,12 +232,12 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
             </form>
             <div className="border border-line p-4">
               <h2 className="font-semibold">Delete team</h2>
-              {list.length ? (
-                <p className="mt-1 text-sm text-muted">Players have been invited to {s.name}, so it can’t be deleted. Withdraw them first.</p>
+              {list.some((i) => ACTIVE.includes(i.status)) ? (
+                <p className="mt-1 text-sm text-muted" data-delete-blocked>{list.filter((i) => ACTIVE.includes(i.status)).length} player{list.filter((i) => ACTIVE.includes(i.status)).length === 1 ? ' is' : 's are'} still in {s.name}. To delete it, first <Link href={teamPath(t.id, s.id)} className="underline">move them to another team</Link> (confirmed players keep their place and payment), or withdraw players who haven’t paid.</p>
               ) : (
                 <form action={deleteSquad} className="mt-2 flex flex-wrap items-center gap-3">
                   {hidden}
-                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" required /> Delete {s.name} (its team page is archived)</label>
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" required /> Delete {s.name} (its team page is archived{list.length ? '; old declined and withdrawn invites are kept' : ''})</label>
                   <button className={btn2}>Delete team</button>
                 </form>
               )}

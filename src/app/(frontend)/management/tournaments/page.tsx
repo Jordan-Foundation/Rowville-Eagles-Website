@@ -21,7 +21,7 @@ export default async function TournamentsPage({ searchParams }: { searchParams: 
   const { docs: list } = await p.find({ ...q, collection: 'rfa-tournaments', sort: '-startDate', limit: 200 })
   const ids = list.map((t) => t.id)
   const [{ docs: teams }, { docs: invites }, interest] = await Promise.all([
-    ids.length ? p.find({ ...q, collection: 'tournament-squads', where: { tournament: { in: ids } }, limit: 2000, select: { tournament: true, name: true, limit: true } }) : Promise.resolve({ docs: [] }),
+    ids.length ? p.find({ ...q, collection: 'tournament-squads', where: { tournament: { in: ids }, removedAt: { exists: false } }, limit: 2000, select: { tournament: true, name: true, limit: true } }) : Promise.resolve({ docs: [] }),
     ids.length ? p.find({ ...q, collection: 'tournament-invites', where: { tournament: { in: ids } }, limit: 20000, select: { tournament: true, status: true } }) : Promise.resolve({ docs: [] }),
     undecidedInterest(p, 'tournament').catch(() => 0),
   ])

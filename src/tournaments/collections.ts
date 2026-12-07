@@ -45,6 +45,7 @@ export const TournamentSquads: CollectionConfig = {
       { name: 'joinOpen', label: 'Join link on', type: 'checkbox', defaultValue: false, admin: { description: 'Families with the link can add their player (until the squad is full or the RSVP deadline)' } },
       { name: 'joinToken', type: 'text', unique: true, index: true, admin: { hidden: true } },
     ] },
+    { name: 'removedAt', label: 'Deleted', type: 'date', admin: { readOnly: true, description: 'Deleted by Management (kept only for its old declined / withdrawn invites)' } },
   ],
 }
 
@@ -89,6 +90,7 @@ export const TournamentInvites: CollectionConfig = {
       { name: 'paidAt', type: 'date', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
     ] },
     { name: 'invoice', type: 'relationship', relationTo: 'invoices', admin: { readOnly: true } },
+    { name: 'feeNote', label: 'Fee note', type: 'text', admin: { readOnly: true, description: 'e.g. no extra charge because the player is already confirmed in another team' } },
     { name: 'invitedBy', type: 'relationship', relationTo: 'users', admin: { readOnly: true } },
   ],
 }

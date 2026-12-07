@@ -124,13 +124,70 @@ export async function reinvite(fd: FormData) {
   go(back, 'done', msg)
 }
 
+/** Withdraw a place that isn't paid yet (an unpaid invoice for it is cancelled). */
 export async function withdrawInvite(fd: FormData) {
   const tid = Number(fd.get('tournament'))
   const back = teamPath(tid, Number(fd.get('squad')))
   if (!(await managementOrNull())) go(back, 'error', 'Management only.')
-  await (await payload()).update({ collection: 'tournament-invites', id: Number(fd.get('invite')), overrideAccess: true, data: { status: 'withdrawn' } })
+  let msg = ''
+  try {
+    const { withdrawPlace } = await import('@/tournaments/moves')
+    const r = await withdrawPlace(await payload(), Number(fd.get('invite')))
+    msg = `${r.name} withdrawn${r.cancelled ? ' and their unpaid invoice cancelled' : ''}. That place is free to invite someone else.`
+  } catch (e) {
+    if (!(e instanceof TournamentError)) throw e
+    go(back, 'error', e.message)
+  }
   revalidatePath(tournamentPath(tid), 'layout')
-  go(back, 'done', 'Invite withdrawn. That place is free to invite someone else.')
+  go(back, 'done', msg)
+}
+
+/** Move ticked players (with their place, invoice and payment) to another team in the same tournament. */
+export async function movePlayers(fd: FormData) {
+  const tid = Number(fd.get('tournament'))
+  const from = Number(fd.get('squad'))
+  const back = teamPath(tid, from)
+  const me = await managementOrNull()
+  if (!me) go(back, 'error', 'Management only.')
+  const to = Number(fd.get('to'))
+  if (!to) go(back, 'error', 'Choose the team to move them to.')
+  const ids = fd.getAll('invite').map(Number).filter(Boolean)
+  if (!ids.length) go(back, 'error', 'Tick the players to move.')
+  let msg = ''
+  try {
+    const { movePlaces } = await import('@/tournaments/moves')
+    const r = await movePlaces(await payload(), { from, to, invites: ids, tell: fd.get('tell') === 'on', by: me! })
+    msg = `${r.moved} player${r.moved === 1 ? '' : 's'} moved to ${r.team}${fd.get('tell') === 'on' ? ' and their families told' : ''}.`
+  } catch (e) {
+    if (!(e instanceof TournamentError)) throw e
+    go(back, 'error', e.message)
+  }
+  revalidatePath(tournamentPath(tid), 'layout')
+  go(back, 'done', msg)
+}
+
+/** Add players already confirmed in another team at this tournament, with no extra charge. */
+export async function addNoCharge(fd: FormData) {
+  const tid = Number(fd.get('tournament'))
+  const squad = Number(fd.get('squad'))
+  const back = teamPath(tid, squad, 'invite')
+  const me = await managementOrNull()
+  if (!me) go(back, 'error', 'Management only.')
+  const keys = fd.getAll('player').map(String).filter(Boolean)
+  if (!keys.length) go(back, 'error', 'Tick the players to add.')
+  const ids = keys.filter((k) => k.startsWith('p:')).map((k) => Number(k.slice(2))).filter(Boolean)
+  if (ids.length < keys.length) go(back, 'error', 'Only players who are already confirmed in another team can be added with no extra charge. Untick the others, or use “Invite ticked players”.')
+  let msg = ''
+  try {
+    const { addWithoutCharge } = await import('@/tournaments/moves')
+    const r = await addWithoutCharge(await payload(), { squad, participants: ids, tell: true, by: me! })
+    msg = `${r.added} player${r.added === 1 ? '' : 's'} added to ${r.team} with no extra charge. They’re confirmed and on the team page.`
+  } catch (e) {
+    if (!(e instanceof TournamentError)) throw e
+    go(back, 'error', e.message)
+  }
+  revalidatePath(tournamentPath(tid), 'layout')
+  go(teamPath(tid, squad), 'done', msg)
 }
 
 /** Edit a team: name, years of birth, team size (never below the players who've already accepted) and coaches. */
@@ -158,22 +215,22 @@ export async function updateSquad(fd: FormData) {
   go(back, 'done', `${name} saved.`)
 }
 
-/** Remove a team nobody has been invited to. */
+/** Delete a team once nobody is in it (move or withdraw them first). Its team page is archived. */
 export async function deleteSquad(fd: FormData) {
   const tid = Number(fd.get('tournament'))
   const id = Number(fd.get('squad'))
   const back = tournamentPath(tid)
   if (!(await managementOrNull())) go(teamPath(tid, id, 'settings'), 'error', 'Management only.')
-  const p = await payload()
-  const { totalDocs } = await p.count({ collection: 'tournament-invites', where: { squad: { equals: id } }, overrideAccess: true })
-  if (totalDocs) go(teamPath(tid, id, 'settings'), 'error', 'Players have been invited to this team. Withdraw them instead of deleting the team.')
-  const sq = await p.findByID({ collection: 'tournament-squads', id, depth: 0, overrideAccess: true })
-  await p.delete({ collection: 'tournament-squads', id, overrideAccess: true })
-  // Its team page is archived (families stop seeing it; notices are kept)
-  const teamId = sq.team ? (typeof sq.team === 'object' ? sq.team.id : sq.team) : null
-  if (teamId) await p.update({ collection: 'teams', id: teamId, overrideAccess: true, data: { archived: true } }).catch(() => null)
+  let name = ''
+  try {
+    const { removeTeam } = await import('@/tournaments/moves')
+    name = (await removeTeam(await payload(), id)).name
+  } catch (e) {
+    if (!(e instanceof TournamentError)) throw e
+    go(teamPath(tid, id, 'settings'), 'error', e.message)
+  }
   revalidatePath(back, 'layout')
-  go(back, 'done', `${sq.name} deleted.`)
+  go(back, 'done', `${name} deleted.`)
 }
 
 /** Turn a squad's join link on or off. */
