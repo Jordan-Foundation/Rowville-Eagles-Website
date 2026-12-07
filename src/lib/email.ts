@@ -62,13 +62,13 @@ type SendOptions = {
   push?: { type: 'reminders' | 'changes' | 'teams' | 'openings' | 'messages' | 'progress'; url: string; body: string; tag?: string }
 }
 
-async function logEmail(payload: Payload, opts: SendOptions, status: 'sent' | 'failed' | 'not-configured' | 'skipped-opted-out', error?: string) {
+async function logEmail(payload: Payload, opts: SendOptions, status: 'sent' | 'failed' | 'not-configured' | 'skipped-opted-out', error?: string, providerId?: string) {
   try {
     await payload.create({
       collection: 'message-log',
       overrideAccess: true,
       req: opts.req,
-      data: { to: opts.to, subject: opts.subject, kind: opts.kind ?? 'service', sender: opts.sender, userId: opts.userId, status, error: error?.slice(0, 300) },
+      data: { to: opts.to, subject: opts.subject, kind: opts.kind ?? 'service', sender: opts.sender, userId: opts.userId, status, error: error?.slice(0, 300), providerId },
     })
   } catch (e) {
     payload.logger.error({ err: e, msg: 'Could not write message log' })
@@ -89,15 +89,18 @@ export async function sendEmail(payload: Payload, opts: SendOptions): Promise<bo
   if (process.env.RESEND_API_KEY) {
     const attempt = () => payload.sendEmail({ to: opts.to, from: fromHeader, subject: opts.subject, html: opts.html, text, replyTo: opts.replyTo, headers: opts.headers, ...(opts.attachments?.length ? { attachments: opts.attachments } : {}) })
     try {
+      let res: unknown
       try {
-        await attempt()
+        res = await attempt()
       } catch (e) {
         // Resend allows a few emails a second — wait and try once more when it says "too many requests"
         if (!/429|rate|too many/i.test(e instanceof Error ? e.message : String(e))) throw e
         await new Promise((r) => setTimeout(r, 1200))
-        await attempt()
+        res = await attempt()
       }
-      await logEmail(payload, opts, 'sent')
+      // Resend's id for the email, so we can tell later whether it was delivered or bounced
+      const id = res && typeof res === 'object' && 'id' in res && typeof res.id === 'string' ? res.id : undefined
+      await logEmail(payload, opts, 'sent', undefined, id)
       return true
     } catch (e) {
       payload.logger.error({ err: e, msg: `Email to ${opts.to} failed: ${opts.subject}` })

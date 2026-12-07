@@ -27,8 +27,8 @@ export const MessageLog: CollectionConfig = {
     { name: 'sender', type: 'select', options: ['club', 'academy'] },
     // Plain number (not a relationship) so logging can never wait on an unfinished save of that user.
     { name: 'userId', type: 'number', index: true },
-    { name: 'status', type: 'select', options: ['sent', 'failed', 'not-configured', 'skipped-opted-out', 'received', 'answered', 'missed', 'voicemail'] },
-    { name: 'providerId', label: 'Twilio ID', type: 'text', index: true },
+    { name: 'status', type: 'select', options: ['sent', 'failed', 'not-configured', 'skipped-opted-out', 'received', 'answered', 'missed', 'voicemail', 'delivered', 'opened', 'delayed', 'bounced', 'complained'], admin: { description: 'Emails and texts move on from “sent” to delivered / opened, or bounced / failed, when the provider reports back' } },
+    { name: 'providerId', label: 'Provider ID (Twilio / Resend)', type: 'text', index: true },
     { name: 'error', type: 'text' },
   ],
 }

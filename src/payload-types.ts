@@ -3687,8 +3687,25 @@ export interface MessageLog {
   kind: 'service' | 'marketing';
   sender?: ('club' | 'academy') | null;
   userId?: number | null;
+  /**
+   * Emails and texts move on from “sent” to delivered / opened, or bounced / failed, when the provider reports back
+   */
   status?:
-    | ('sent' | 'failed' | 'not-configured' | 'skipped-opted-out' | 'received' | 'answered' | 'missed' | 'voicemail')
+    | (
+        | 'sent'
+        | 'failed'
+        | 'not-configured'
+        | 'skipped-opted-out'
+        | 'received'
+        | 'answered'
+        | 'missed'
+        | 'voicemail'
+        | 'delivered'
+        | 'opened'
+        | 'delayed'
+        | 'bounced'
+        | 'complained'
+      )
     | null;
   providerId?: string | null;
   error?: string | null;

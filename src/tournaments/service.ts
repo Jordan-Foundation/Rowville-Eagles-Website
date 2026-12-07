@@ -62,7 +62,7 @@ async function familyRecipients(p: Payload, accountId: number) {
 }
 
 /** Email (with Accept / Decline) + push to the family. */
-async function sendInvite(p: Payload, inv: TournamentInvite, t: RfaTournament, s: TournamentSquad, kind: 'invite' | 'reminder') {
+export async function sendInvite(p: Payload, inv: TournamentInvite, t: RfaTournament, s: TournamentSquad, kind: 'invite' | 'reminder') {
   const accountId = rel(inv.account)
   if (!accountId) return
   const url = inviteUrl(inv)
