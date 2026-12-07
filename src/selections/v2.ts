@@ -7,7 +7,7 @@ import { formatDate } from '../lib/format'
 import { siteUrl } from '../lib/payments'
 import { sendSms } from '../lib/sms'
 import { pickOutcome, playingYear } from './board'
-import { isSuccessful, isTrialist, positionGroupOf, type PositionGroup } from './flow'
+import { girlsOnlyBlocks, isGirl, isSuccessful, isTrialist, positionGroupOf, type PositionGroup } from './flow'
 
 /**
  * Trials, outcomes and team building (server). Only Management calls these (checked in the actions).
@@ -178,6 +178,7 @@ export async function placePlayer(p: Payload, o: { id: number; squad: number | n
   if (from?.finalisedAt && from.id !== to?.id) throw new SelectionError(`${from.name} is finalised — unlock it first.`)
   if (to?.finalisedAt && from?.id !== to.id) throw new SelectionError(`${to.name} is finalised — unlock it first.`)
   if (to && rel(to.round) !== rel(e.round)) throw new SelectionError('That team belongs to a different round.')
+  if (to && girlsOnlyBlocks(to, isGirl(e))) throw new SelectionError(`${to.name} is a girls-only team.`)
   if (to && ageOf(to) && ageOf(to) !== playingYear(e)) throw new SelectionError(`${to.name} is the ${groupLabel(ageOf(to)!)} — move ${e.player.firstName} to that age group first (Macro view).`)
   const position = o.position === undefined ? (e.positionGroup ?? positionGroupOf(e.position ?? (typeof e.participant === 'object' ? e.participant?.football?.position : null))) : o.position
   await p.update({ collection: 'selection-entries', id: e.id, ...q, context: { skipOffer: true }, data: { squad: to?.id ?? null, positionGroup: position ?? null, sortOrder: o.sortOrder ?? e.sortOrder ?? 0 } })
@@ -195,10 +196,16 @@ export async function assignAllUnassigned(p: Payload, o: { squad: number; by: Us
   return { placed: mine.length }
 }
 
-export async function saveSquad(p: Payload, o: { round: number; id?: number | null; name: string; ageGroup: number; coach?: number | null; by: User }) {
+export async function saveSquad(p: Payload, o: { round: number; id?: number | null; name: string; ageGroup: number; coach?: number | null; girlsOnly?: boolean; by: User }) {
   const name = o.name.trim().slice(0, 60)
   if (!name) throw new SelectionError('Give the team a name, e.g. U12 Gold.')
-  const data = { round: o.round, name, birthYears: [o.ageGroup], ...(o.coach !== undefined ? { coaches: o.coach ? [o.coach] : [] } : {}) }
+  if (o.girlsOnly && o.id) {
+    // Turning a team girls-only: nobody else may already be in it
+    const { docs } = await p.find({ collection: 'selection-entries', where: { squad: { equals: o.id } }, limit: 500, depth: 1, ...q, pagination: false })
+    const boys = docs.filter((e) => !isGirl(e))
+    if (boys.length) throw new SelectionError(`${boys.map((e) => e.player.firstName).slice(0, 3).join(', ')}${boys.length > 3 ? ` and ${boys.length - 3} more` : ''} ${boys.length === 1 ? 'isn’t recorded as a girl' : 'aren’t recorded as girls'}, so ${name} can’t be girls only. Move ${boys.length === 1 ? 'them' : 'those players'} out first.`)
+  }
+  const data = { round: o.round, name, birthYears: [o.ageGroup], ...(o.coach !== undefined ? { coaches: o.coach ? [o.coach] : [] } : {}), ...(o.girlsOnly !== undefined ? { girlsOnly: o.girlsOnly } : {}) }
   const prevCoach = o.id ? rel(((await p.findByID({ collection: 'squads', id: o.id, depth: 0, ...q })) as Squad).coaches?.[0]) : null
   const doc = o.id ? await p.update({ collection: 'squads', id: o.id, ...q, data }) : await p.create({ collection: 'squads', ...q, data })
   // A newly assigned coach gets the "write a welcome message" task (badge) and a phone notification

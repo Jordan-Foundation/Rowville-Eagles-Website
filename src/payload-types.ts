@@ -2107,6 +2107,7 @@ export interface SelectionEntry {
    */
   paymentDueAt?: string | null;
   remindersSent?: number[] | null;
+  remindedAt?: string | null;
   paidAt?: string | null;
   releasedAt?: string | null;
   booking?: (number | null) | Booking;
@@ -2179,6 +2180,10 @@ export interface Squad {
    * Leave blank to use the round’s fee
    */
   fee?: number | null;
+  /**
+   * Only girls can be placed in this team (girls can still be placed in any other team)
+   */
+  girlsOnly?: boolean | null;
   coaches?: (number | User)[] | null;
   /**
    * The club team / tournament team page players join once the team is finalised
@@ -5670,6 +5675,7 @@ export interface SquadsSelect<T extends boolean = true> {
   birthYears?: T;
   capacity?: T;
   fee?: T;
+  girlsOnly?: T;
   coaches?: T;
   team?: T;
   sortOrder?: T;
@@ -5721,6 +5727,7 @@ export interface SelectionEntriesSelect<T extends boolean = true> {
   outcomeEmail?: T;
   paymentDueAt?: T;
   remindersSent?: T;
+  remindedAt?: T;
   paidAt?: T;
   releasedAt?: T;
   booking?: T;

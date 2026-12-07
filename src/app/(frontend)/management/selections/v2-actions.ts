@@ -165,7 +165,8 @@ export async function teamAction(fd: FormData) {
   try {
     if (op === 'save') {
       const coach = fd.has('coach') ? Number(fd.get('coach')) || null : undefined
-      const doc = await saveSquad(p, { round: Number(fd.get('round')), id, name: String(fd.get('name') ?? ''), ageGroup: Number(fd.get('ageGroup')), coach, by: me! })
+      const girlsOnly = fd.has('girlsOnlyField') ? fd.get('girlsOnly') === 'on' : undefined
+      const doc = await saveSquad(p, { round: Number(fd.get('round')), id, name: String(fd.get('name') ?? ''), ageGroup: Number(fd.get('ageGroup')), coach, girlsOnly, by: me! })
       msg = `${doc.name} saved.`
     } else if (op === 'delete' && id) {
       await deleteSquad(p, { id, by: me! })
@@ -192,6 +193,32 @@ export async function teamAction(fd: FormData) {
   }
   refresh()
   go(back, 'done', msg)
+}
+
+const reminderMsg = (r: { sent: number; skipped: number; sms: boolean }) =>
+  r.sent
+    ? `Payment reminder sent to ${r.sent} famil${r.sent === 1 ? 'y' : 'ies'} (${r.sms ? 'email + text' : 'email now; no text in quiet hours, 9pm–7am'}).${r.skipped ? ` ${r.skipped} skipped: already paid, reminded in the last day, or offer not sent.` : ''}`
+    : 'No reminders sent: they’ve paid, were reminded in the last day, or their offer hasn’t been sent.'
+
+/** Selected board: remind every unpaid player shown (one form, ids as hidden inputs). */
+export async function remindAction(fd: FormData) {
+  const back = safeBack(fd.get('back'))
+  const me = await managementOrNull()
+  if (!me) go(back, 'error', 'Management only.')
+  const ids = fd.getAll('entry').map(Number).filter(Boolean)
+  const { remindUnpaid } = await import('@/selections/payment')
+  const r = await remindUnpaid(await payload(), ids, { by: me! })
+  refresh()
+  go(back, r.sent ? 'done' : 'error', reminderMsg(r))
+}
+
+/** Selected board: remind one player (from their card). */
+export async function remindOneAction(id: number): Promise<{ ok?: string; error?: string }> {
+  const me = await managementOrNull()
+  if (!me) return { error: 'Management only.' }
+  const { remindUnpaid } = await import('@/selections/payment')
+  const r = await remindUnpaid(await payload(), [id], { by: me })
+  return r.sent ? { ok: reminderMsg(r) } : { error: reminderMsg(r) }
 }
 
 /** "Send outcome emails" — only after the summary has been checked and confirmed. */
