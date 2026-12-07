@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { carryGroups, groupSessionRange, setupSteps, suggestedNoSessionDates, totalRange } from '@/academy/terms/term-setup'
+import { carryGroups, coachCoverage, groupSessionRange, setupSteps, suggestedNoSessionDates, totalRange } from '@/academy/terms/term-setup'
+import { ageGroupPriceLine, bookPath, groupPriceRows } from '@/academy/terms/announce-text'
 import { ageGroupsOf } from '@/academy/terms/age-groups'
 
 // Term 1 2027: Mon 25 Jan – Thu 25 Mar (Labour Day Mon 8 Mar; Australia Day Tue 26 Jan)
@@ -74,5 +75,47 @@ describe('done marks', () => {
   it('open now, or past its opening date while still a draft', () => {
     expect(setupSteps(T1, program({ status: 'open' }), [], NOW).open).toMatchObject({ done: true, summary: 'Taking bookings' })
     expect(setupSteps(T1, program({ opensAt: '2026-12-01T00:00:00.000Z' }), [], NOW).open.done).toBe(false)
+  })
+})
+
+describe('coaches step', () => {
+  const all = () => [slot('u10-u11', 'Monday'), slot('u12-u14', 'Tuesday')]
+  it('a time is covered by a whole-time coach, or a coach for every group', () => {
+    const [a, b] = all()
+    expect(coachCoverage([{ ...a, coaches: [3] }, { ...b, groups: [{ id: 'g1', name: 'Group A', coaches: [{ id: 4 }] }, { id: 'g2', name: 'Group B', coaches: [] }] }], GROUPS)).toEqual({ total: 2, covered: 1, missing: ['U12–U14 Tuesday 18:30, Group B: no coach yet.'] })
+    expect(coachCoverage([{ ...a, coaches: [] }, { ...b, active: false }], GROUPS)).toEqual({ total: 1, covered: 0, missing: ['U10 & U11 Monday 18:30: no coach yet.'] })
+  })
+  it('done when every age group has times and every time has a coach', () => {
+    const [a, b] = all()
+    const s = setupSteps(T1, program({ perWeek: '1' }), [{ ...a, coaches: [3] }, { ...b, coaches: [5] }], NOW)
+    expect(s.coaches).toMatchObject({ done: true, summary: '2 of 2 times with coaches', issues: [] })
+    const t = setupSteps(T1, program({ perWeek: '1' }), [{ ...a, coaches: [3] }, b], NOW)
+    expect(t.coaches).toMatchObject({ done: false, summary: '1 of 2 times with coaches' })
+    expect(t.coaches.issues).toEqual(['U12–U14 Tuesday 18:30: no coach yet.'])
+    expect(setupSteps(T1, program(), [], NOW).coaches).toMatchObject({ done: false, issues: ['Add the training times first.'] })
+    expect(setupSteps(T1, null, [], NOW).coaches.done).toBe(false)
+  })
+})
+
+describe('announcement wording for age-group terms', () => {
+  const U7 = { key: 'u7', label: 'U7', birthYears: [2021, 2020], price1: 20, price2: 17.5 }
+  const prog = (over: Record<string, unknown> = {}) => ({ ...program({ ageGroups: [U7, ...GROUPS] }), type: 'academy-term', slug: 'academy-term-1-2027', ...over })
+  it('a price range by age group, and less for 2 a week', () => {
+    expect(ageGroupPriceLine(prog())).toBe('$20–$25 a session by age group, less for 2 sessions a week')
+    expect(ageGroupPriceLine(prog({ perWeek: '1' }))).toBe('$20–$25 a session by age group')
+    expect(ageGroupPriceLine(prog({ ageGroups: [GROUPS[0]] }))).toBe('$25 a session, less for 2 sessions a week')
+    expect(ageGroupPriceLine(prog({ pricingMode: 'per-term' }))).toBeNull()
+  })
+  it('a row per age group with its years of birth', () => {
+    expect(groupPriceRows(prog())).toEqual([
+      ['U7 (born 2020 & 2021)', '$20 a session · 2 a week: $17.50 a session'],
+      ['U10 & U11 (born 2016 & 2017)', '$25 a session · 2 a week: $20 a session'],
+      ['U12–U14 (born 2013, 2014 & 2015)', '$25 a session · 2 a week: $20 a session'],
+    ])
+    expect(groupPriceRows(prog({ perWeek: '1' }))[0]).toEqual(['U7 (born 2020 & 2021)', '$20 a session'])
+  })
+  it('age-group terms book on the card booking page', () => {
+    expect(bookPath(prog())).toBe('/academy/book?term=academy-term-1-2027')
+    expect(bookPath(prog({ pricingMode: 'per-term' }))).toBe('/programs/academy-term-1-2027')
   })
 })

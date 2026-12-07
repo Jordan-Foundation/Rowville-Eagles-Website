@@ -24,6 +24,8 @@ export default async function AnnouncementPage({ params, searchParams }: { param
   const html = emailLayout('academy', await emailBlocks(p, a, program, { firstName: 'Sam' }), { unsubscribeUrl: '#unsubscribe' })
   const audience = await announcementAudience(p, a)
   const editable = a.status === 'needs-approval' || a.status === 'scheduled'
+  // A "registrations are open" message for a term that isn't open yet waits for the opening
+  const waiting = a.kind === 'open' && program.status !== 'open' && program.status !== 'full'
   const counts = a.sentCounts as { audience: number; email: { sent: number; skipped: number; failed: number }; sms: { sent: number; skipped: number; failed: number }; finished: boolean } | null
   return (
     <div className="max-w-5xl space-y-6">
@@ -33,6 +35,7 @@ export default async function AnnouncementPage({ params, searchParams }: { param
         <p className="mt-1 text-sm text-muted">{a.kind === 'reminder' ? 'Reminder to families who haven’t registered' : 'Registrations are open'} · {program.title}</p>
       </div>
       {(sp.done || sp.error) && <p role={sp.error ? 'alert' : 'status'} className={`border p-4 text-sm ${sp.error ? 'border-red-400/40 text-red-200' : 'border-emerald-400/40 text-emerald-200'}`}>{sp.error ?? sp.done}</p>}
+      {waiting && a.status === 'scheduled' && <p role="note" className="border border-line p-4 text-sm">Approved — this goes to families when {program.title} opens for bookings.</p>}
       {a.status === 'needs-approval' && <p role="note" className="border border-amber-400/50 bg-amber-400/10 p-4 text-sm">This is the first announcement of {a.year} — check it and approve it to send. After this, announcements go out automatically when each term opens.</p>}
       <dl className="panel grid gap-4 border border-line p-5 text-sm sm:grid-cols-3">
         <div><dt className="text-muted">Opted-in families</dt><dd className="font-display text-2xl font-semibold" data-audience>{audience.ids.length}</dd></div>
@@ -50,7 +53,7 @@ export default async function AnnouncementPage({ params, searchParams }: { param
           {editable && (
             <div className="flex flex-wrap gap-2">
               <button name="do" value="save" className="min-h-10 border border-line px-4 text-xs font-semibold uppercase tracking-[0.12em]">Save wording</button>
-              {a.status === 'needs-approval' && <button name="do" value="approve" className="min-h-10 bg-white px-4 text-xs font-semibold uppercase tracking-[0.12em] text-black">Approve &amp; send now</button>}
+              {a.status === 'needs-approval' && <button name="do" value="approve" className="min-h-10 bg-white px-4 text-xs font-semibold uppercase tracking-[0.12em] text-black">{waiting ? 'Approve (sends when bookings open)' : <>Approve &amp; send now</>}</button>}
               <button name="do" value="cancel" className="min-h-10 border border-line px-4 text-xs font-semibold uppercase tracking-[0.12em] text-muted">Don’t send</button>
             </div>
           )}

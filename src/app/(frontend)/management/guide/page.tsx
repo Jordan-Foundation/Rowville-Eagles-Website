@@ -3,14 +3,21 @@ import type { Metadata } from 'next'
 import { requireManagement } from '@/lib/management'
 import { payload, formatDate } from '@/lib/payload'
 import { localYmd } from '@/lib/time'
+import { emailLayout } from '@/lib/email-templates'
+import { smsBody } from '@/promotions/audience'
 import { WEEKDAYS } from '@/academy/constants'
+import { announcementAudience, approvedThisYear, draftContent, emailBlocks, termAnnouncement } from '@/academy/announcements'
 import { lengthLabel, minutesBetween, slotsOfGroup } from '@/academy/terms/age-groups'
-import { loadSetup, setupTermList } from '@/academy/terms/term-setup-service'
+import { timeRange } from '@/academy/terms/slots'
+import { loadCoaching, loadSetup, setupTermList, setupYears } from '@/academy/terms/term-setup-service'
 import type { StepState } from '@/academy/terms/term-setup'
+import type { AcademyCoach } from '@/payload-types'
+import { AddGroup, CoachPicker, RemoveGroup } from '../academy/terms/SlotPanel'
 import { GroupsTable } from './GroupsTable'
+import { YearView } from './YearView'
 import {
   addNoSessionAction, addSlotAction, copyAction, createProgramAction, openNowAction, removeNoSessionAction, removeSlotAction,
-  reopenSlotAction, saveDatesAction, saveGroupsAction, saveOpeningAction, switchPricingAction, updateSlotAction,
+  reopenSlotAction, saveAnnouncementAction, saveDatesAction, saveGroupsAction, saveOpeningAction, switchPricingAction, updateSlotAction,
 } from './actions'
 
 export const dynamic = 'force-dynamic'
@@ -22,12 +29,14 @@ const ghost = 'min-h-10 border border-line px-4 text-xs font-semibold uppercase 
 const ymd = (iso?: string | null) => (iso ? localYmd(new Date(iso)) : '')
 const hm = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Australia/Melbourne' }) : '')
 const day = (iso: string) => formatDate(iso, { weekday: 'short', day: 'numeric', month: 'short' })
+const coachIds = (v: (number | AcademyCoach)[] | null | undefined) => (v ?? []).map((c) => (typeof c === 'object' ? c.id : c))
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 const GUIDE: { when: string; title: string; body: string; links: [string, string][] }[] = [
   { when: '8 weeks before', title: 'Set up the term', body: 'Dates, age groups and prices, training times and when bookings open — all on this page.', links: [] },
   { when: '6–4 weeks before', title: 'Coach availability', body: 'Coaches are reminded automatically at 2 weeks, 1 week, 3 days and 1 day before the deadline. The dashboard shows who hasn’t submitted.', links: [['Payments, cover & availability', '/management/academy']] },
-  { when: '4 weeks before', title: 'Coaches and groups', body: 'Give each training time its coaches, and split big times into groups.', links: [['Academy terms board', '/management/academy/terms']] },
-  { when: 'Optional', title: 'Tell families', body: 'A promotion for returning families (with consent to marketing), or an everyday notice to a group or team.', links: [['Promotions', '/management/promotions'], ['Email a group', '/management/broadcast']] },
+  { when: '4 weeks before', title: 'Coaches and groups', body: 'Give each training time its coaches, and split big times into groups — step 4 on this page.', links: [['Academy terms board', '/management/academy/terms']] },
+  { when: 'When bookings open', title: 'Tell families', body: 'The “bookings are open” email and text is written in step 5. Also: a promotion for returning families (with consent to marketing), or an everyday notice to a group or team.', links: [['Announcements', '/management/announcements'], ['Promotions', '/management/promotions'], ['Email a group', '/management/broadcast']] },
   { when: 'Each week', title: 'During the term', body: 'Coaches take attendance on their Training day screen. Watch the dashboard for cover needed, overdue payments, cancellations and messages.', links: [['Dashboard', '/management'], ['Bookings & cancellations', '/management/academy/bookings']] },
   { when: 'Week 6–8', title: 'Player reports', body: 'Start a report round with a due date. Coaches are reminded automatically. Review, return or approve, then release — families are emailed.', links: [['Player reports', '/management/reports']] },
   { when: 'End of term', title: 'Wrap up', body: 'Check the term’s money against Stripe and set up next term here.', links: [['Finance → Income', '/management/finance/income'], ['Activity log', '/management/activity']] },
@@ -51,14 +60,32 @@ function Issues({ list }: { list: string[] }) {
 }
 
 /** Management → Term setup: one page per Academy term — dates, age groups & prices, training times, opening. */
-export default async function TermSetup({ searchParams }: { searchParams: Promise<{ term?: string; done?: string; error?: string }> }) {
+export default async function TermSetup({ searchParams }: { searchParams: Promise<{ term?: string; year?: string; done?: string; error?: string }> }) {
   await requireManagement('/management/guide')
   const sp = await searchParams
   const p = await payload()
   const now = new Date()
   const terms = await setupTermList(p, now)
-  const chosen = terms.find((t) => String(t.id) === sp.term) ?? terms.find((t) => new Date(t.startDate) > now) ?? terms[0]
+  const years = setupYears(terms)
+  const year = sp.year && /^\d{4}$/.test(sp.year) ? Number(sp.year) : null
+  const chosen = year ? undefined : (terms.find((t) => String(t.id) === sp.term) ?? terms.find((t) => new Date(t.startDate) > now) ?? terms[0])
   const data = chosen ? await loadSetup(p, chosen.id, now) : null
+  const coaching = data?.program ? await loadCoaching(p, data.term, data.program, data.slots) : null
+  // The family announcement: the one saved for this term, or a draft of it
+  const saved = data?.program ? await termAnnouncement(p, data.program.id) : null
+  const announce = data?.program && data.program.pricingMode === 'age-groups'
+    ? await (async () => {
+        const program = data.program!
+        const content = saved ?? { ...(await draftContent(p, program, 'open')) }
+        return {
+          saved,
+          content: { subject: content.subject, message: content.message, smsText: content.smsText ?? '' },
+          audience: await announcementAudience(p, { kind: 'open', program: program.id }),
+          firstOfYear: !(await approvedThisYear(p, program)),
+          html: emailLayout('academy', await emailBlocks(p, content, program, { firstName: 'Sam' }), { unsubscribeUrl: '#unsubscribe' }),
+        }
+      })()
+    : null
 
   return (
     <div className="max-w-5xl space-y-8 pb-16">
@@ -70,6 +97,9 @@ export default async function TermSetup({ searchParams }: { searchParams: Promis
             {terms.map((t) => (
               <Link key={t.id} href={`/management/guide?term=${t.id}`} aria-current={t.id === chosen?.id ? 'page' : undefined} className={`border px-3 py-2 text-sm ${t.id === chosen?.id ? 'border-mgmt-tint font-semibold' : 'border-line'}`}>{t.name}</Link>
             ))}
+            {years.map((y) => (
+              <Link key={y} href={`/management/guide?year=${y}`} aria-current={y === year ? 'page' : undefined} className={`border px-3 py-2 text-sm ${y === year ? 'border-mgmt-tint font-semibold' : 'border-line'}`}>Whole year {y}</Link>
+            ))}
             <Link href="/management/yearly-setup" className="px-3 py-2 text-sm underline">Next year’s terms →</Link>
           </nav>
         )}
@@ -77,17 +107,23 @@ export default async function TermSetup({ searchParams }: { searchParams: Promis
       {sp.done && <p role="status" className="border border-emerald-500/40 p-3 text-sm">{sp.done}</p>}
       {sp.error && <p role="alert" className="border border-red-500/40 p-3 text-sm text-red-300">{sp.error}</p>}
 
-      {!data ? (
+      {year ? <YearView year={year} now={now} /> : !data ? (
         <p className="border border-line p-5 text-sm">No school terms coming up. Add next year’s terms in <Link href="/management/yearly-setup" className="underline">Yearly setup</Link>.</p>
       ) : (() => {
         const { term, program, slots, groups, ranges, steps, suggestions, source, paid } = data
         const hidden = <><input type="hidden" name="term" value={term.id} />{program && <input type="hidden" name="program" value={program.id} />}</>
-        const order = [['dates', 'Dates', steps.dates], ['groups', 'Age groups & prices', steps.groups], ['times', 'Training times', steps.times], ['open', 'Open bookings', steps.open]] as const
+        const order = [['dates', 'Dates', steps.dates], ['groups', 'Age groups & prices', steps.groups], ['times', 'Training times', steps.times], ['coaches', 'Coaches', steps.coaches], ['open', 'Open bookings', steps.open]] as const
+        const activeSlots = slots.filter((s) => s.active !== false)
+        const groupLabel = (key?: string | null) => groups.find((g) => g.key === key)?.label ?? ''
+        const isOpen = program?.status === 'open' || program?.status === 'full'
+        const sentOrSending = saved?.status === 'sent' || saved?.status === 'sending'
+        const when = saved?.status === 'scheduled' ? 'auto' : saved?.status === 'cancelled' ? 'none' : saved?.status === 'needs-approval' ? 'approve' : announce?.firstOfYear ? 'approve' : 'auto'
+        const counts = saved?.sentCounts as { email?: { sent: number }; sms?: { sent: number }; finished?: boolean } | null | undefined
         const twoAWeek = (program?.perWeek ?? '1-2') !== '1'
         const needsTimes = groups.some((g) => !slotsOfGroup(slots, g).length)
         return (
           <>
-            <ol className="grid gap-2 sm:grid-cols-4" aria-label="Steps">
+            <ol className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5" aria-label="Steps">
               {order.map(([id, title, st], i) => (
                 <li key={id}><a href={`#${id}`} className={`flex items-center gap-2 border p-3 text-sm ${st.done ? 'border-emerald-500/50' : 'border-line'}`} data-step={id} data-done={st.done ? 'yes' : 'no'}><span aria-hidden>{st.done ? '✓' : i + 1}</span><span>{title}</span><span className="sr-only">{st.done ? ' — done' : ' — to do'}</span></a></li>
               ))}
@@ -213,15 +249,45 @@ export default async function TermSetup({ searchParams }: { searchParams: Promis
                       </div>
                     )
                   })}
-                  <p className="text-xs text-muted">{twoAWeek ? '2 a week is booked as Mon & Wed or Tue & Thu, so a group needs both days of a pair to offer it. ' : ''}Coaches and groups for each time are on the <Link href="/management/academy/terms" className="underline">Academy terms board</Link>.</p>
+                  <p className="text-xs text-muted">{twoAWeek ? '2 a week is booked as Mon & Wed or Tue & Thu, so a group needs both days of a pair to offer it. ' : ''}Coaches and groups for each time are in step 4.</p>
                 </div>
               )}
               <Issues list={groups.length ? steps.times.issues : []} />
             </section>
 
-            {/* 4. Open bookings */}
+            {/* 4. Coaches */}
+            <section id="coaches" aria-labelledby="coaches-h" className="space-y-4 border border-line p-5">
+              <StepHead id="coaches" n={4} title="Coaches" state={steps.coaches} />
+              {!program || !coaching || !activeSlots.length ? <p className="text-sm text-muted">Add the training times first (step 3).</p> : (
+                <div className="space-y-4">
+                  <p className="text-sm text-muted" data-availability>{plural(coaching.submitted, 'coach has', 'coaches have')} given their availability for {term.name}{term.availabilityDeadline ? ` (due ${formatDate(term.availabilityDeadline, { weekday: 'short', day: 'numeric', month: 'short' })})` : ''}. <Link href="/management/academy" className="underline">Who hasn’t →</Link></p>
+                  {!coaching.coaches.length && <p className="text-sm text-amber-300">No active coaches yet — add them in the admin (Academy coaches).</p>}
+                  {activeSlots.map((s) => {
+                    const name = `${groupLabel(s.ageGroup)} ${s.weekday} ${s.startTime}`.trim()
+                    const booked = coaching.booked.get(String(s.id)) ?? 0
+                    return (
+                      <div key={s.id} className="space-y-3 border border-line p-3" data-coach-slot={name}>
+                        <p className="font-semibold">{groupLabel(s.ageGroup) || 'Training'} · {s.weekday} {timeRange(s)} <span className="text-sm font-normal text-muted">· {booked} booked{s.capacity ? ` of ${s.capacity}` : ''}</span></p>
+                        <CoachPicker slot={s.id} coaches={coaching.coaches} chosen={coachIds(s.coaches as never)} clashes={coaching.clashes.get(String(s.id)) ?? []} />
+                        {(s.groups ?? []).map((g) => (
+                          <div key={g.id} className="ml-2 space-y-1 border-l-2 border-line pl-3" data-coach-group={g.name}>
+                            <div className="flex flex-wrap items-center gap-3 text-sm"><span className="font-semibold">{g.name}</span><span className="text-muted">{plural(coaching.booked.get(`${s.id}:${g.id}`) ?? 0, 'player')}</span><RemoveGroup slot={s.id} groupId={g.id!} /></div>
+                            <CoachPicker slot={s.id} groupId={g.id!} coaches={coaching.coaches} chosen={coachIds(g.coaches as never)} clashes={coaching.clashes.get(`${s.id}:${g.id}`) ?? []} />
+                          </div>
+                        ))}
+                        <AddGroup slot={s.id} />
+                      </div>
+                    )
+                  })}
+                  <p className="text-xs text-muted">A time is covered by a coach for the whole time, or a coach for every group in it. Put players into groups on the <Link href={`/management/academy/terms?program=${program.id}`} className="underline">Academy terms board</Link>.</p>
+                </div>
+              )}
+              <Issues list={activeSlots.length ? steps.coaches.issues : []} />
+            </section>
+
+            {/* 5. Open bookings */}
             <section id="open" aria-labelledby="open-h" className="space-y-4 border border-line p-5">
-              <StepHead id="open" n={4} title="Open bookings" state={steps.open} />
+              <StepHead id="open" n={5} title="Open bookings" state={steps.open} />
               {!program ? <p className="text-sm text-muted">Create the term program first (step 2).</p> : (
                 <div className="space-y-4">
                   <p className="text-sm" data-open-status>
@@ -245,7 +311,40 @@ export default async function TermSetup({ searchParams }: { searchParams: Promis
                     <Link href={`/academy/book?term=${program.slug}`} className="text-sm underline" target="_blank">See what families see →</Link>
                   </div>
                   {!(steps.groups.done && steps.times.done) && program.status !== 'open' && <p className="text-sm text-amber-300">Steps 2 and 3 aren’t finished — families would see missing prices or times.</p>}
-                  <p className="text-xs text-muted">Opening sends the “registrations are open” announcement (the year’s first one waits for approval in Promotions).</p>
+
+                  <div id="announce" className="space-y-3 border-t border-line pt-4" data-announce={saved?.status ?? 'none'}>
+                    <h3 className="font-semibold">Tell families</h3>
+                    {!announce ? <p className="text-sm text-muted">Switch to age-group pricing (step 2) to write the announcement here. Older terms’ announcements are on <Link href="/management/announcements" className="underline">Announcements</Link>.</p> : sentOrSending ? (
+                      <p className="text-sm" data-announce-sent>{saved?.status === 'sending' ? 'Sending now' : `Sent ${saved?.sentAt ? formatDate(saved.sentAt, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''}`}{counts ? `: ${plural(counts.email?.sent ?? 0, 'email')} and ${plural(counts.sms?.sent ?? 0, 'text')}` : ''}. Families who haven’t booked get a reminder a week later. <Link href={`/management/announcements/${saved?.id}`} className="underline">See it →</Link></p>
+                    ) : (
+                      <>
+                        <p className="text-sm" data-announce-status>
+                          {saved?.status === 'scheduled' ? (isOpen ? 'Sending to families shortly.' : 'Ready — it goes to families when bookings open.') : saved?.status === 'needs-approval' ? <>Waiting for your approval on <Link href={`/management/announcements/${saved.id}`} className="underline">Announcements</Link>.</> : saved?.status === 'cancelled' ? 'No announcement for this term.' : 'Not saved yet — below is a draft you can change.'}
+                          {' '}It {saved?.status === 'cancelled' ? 'would go' : 'goes'} to the {plural(announce.audience.ids.length, 'family', 'families')} opted in to marketing ({announce.audience.email} by email, {announce.audience.sms} by text).
+                        </p>
+                        <form action={saveAnnouncementAction} className="space-y-3" aria-label="Announcement to families">
+                          {hidden}
+                          <label className="grid gap-1 text-xs text-muted">Subject<input name="subject" defaultValue={announce.content.subject} maxLength={200} className={`${input} w-full`} /></label>
+                          <label className="grid gap-1 text-xs text-muted">Email message<textarea name="message" rows={6} defaultValue={announce.content.message} maxLength={4000} className={`${input} w-full py-2`} /></label>
+                          <label className="grid gap-1 text-xs text-muted">Text message<textarea name="smsText" rows={2} defaultValue={announce.content.smsText} maxLength={300} className={`${input} w-full py-2`} /></label>
+                          <p className="text-xs text-muted">The email adds the start date, each age group’s prices, where, and a “Register now” button to the booking page. The text ends “– Foundation Academy. Reply STOP to opt out”.</p>
+                          <fieldset className="space-y-1 text-sm">
+                            <legend className="text-xs text-muted">When it goes</legend>
+                            <label className="flex items-center gap-2"><input type="radio" name="when" value="auto" defaultChecked={when === 'auto'} /> {isOpen ? 'Send it now' : 'Send automatically when bookings open'}</label>
+                            <label className="flex items-center gap-2"><input type="radio" name="when" value="approve" defaultChecked={when === 'approve'} /> Wait for my approval (on Announcements)</label>
+                            <label className="flex items-center gap-2"><input type="radio" name="when" value="none" defaultChecked={when === 'none'} /> Don’t send one for this term</label>
+                          </fieldset>
+                          {announce.firstOfYear && <p className="text-xs text-amber-300">This is the first announcement of the year — check the preview below before choosing automatic.</p>}
+                          <button className={ghost}>Save announcement</button>
+                        </form>
+                        <details className="border border-line p-3">
+                          <summary className="cursor-pointer text-sm">Preview the email and text</summary>
+                          <iframe title="Email preview" srcDoc={announce.html} className="mt-3 h-[34rem] w-full border border-line bg-white" />
+                          <p className="mt-3 border border-line p-3 text-sm" data-sms-preview>{announce.content.smsText ? smsBody(announce.content.smsText, 'Foundation Academy') : '(no text message)'}</p>
+                        </details>
+                      </>
+                    )}
+                  </div>
                 </div>
               )}
             </section>
