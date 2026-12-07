@@ -101,7 +101,7 @@ export async function invitePlayers(p: Payload, squadId: number, participantIds:
   const already = new Set(existing.map((i) => rel(i.participant)))
   const fresh = [...new Set(participantIds)].filter((id) => !already.has(id))
   const room = openPlaces(squadLimit(t, s), existing)
-  if (fresh.length > room) throw new TournamentError(`Only ${room} place${room === 1 ? '' : 's'} left in ${s.name} (squad size ${squadLimit(t, s)}, counting invites waiting for a reply). Choose fewer players.`)
+  if (fresh.length > room) throw new TournamentError(`Only ${room} place${room === 1 ? '' : 's'} left in ${s.name} (team size ${squadLimit(t, s)}, counting invites waiting for a reply). Choose fewer players.`)
   const created: TournamentInvite[] = []
   for (const id of fresh) {
     const kid = (await p.findByID({ collection: 'participants', id, ...q })) as Participant
@@ -125,7 +125,7 @@ export async function reinvitePlayers(p: Payload, squadId: number, inviteIds: nu
   const expired = existing.filter((i) => i.status === 'expired' && wanted.has(i.id))
   if (!expired.length) throw new TournamentError('No expired invites to send again.')
   const room = openPlaces(squadLimit(t, s), existing)
-  if (expired.length > room) throw new TournamentError(`Only ${room} place${room === 1 ? '' : 's'} left in ${s.name} (squad size ${squadLimit(t, s)}, counting invites waiting for a reply). Re-invite fewer players.`)
+  if (expired.length > room) throw new TournamentError(`Only ${room} place${room === 1 ? '' : 's'} left in ${s.name} (team size ${squadLimit(t, s)}, counting invites waiting for a reply). Re-invite fewer players.`)
   let sent = 0
   for (const old of expired) {
     const inv = (await p.update({ ...q, collection: 'tournament-invites', id: old.id, data: { status: 'invited', token: randomBytes(18).toString('base64url'), invitedAt: now.toISOString(), invitedBy: by.id, reminderAt: null, respondedAt: null } })) as TournamentInvite
@@ -360,7 +360,7 @@ export async function joinSquad(p: Payload, token: string, participantId: number
       userId: u.id,
     }).catch((e) => p.logger.error({ err: e, msg: `Tournament join email ${inv.id} failed` }))
     const { record } = await import('../staff-feed/service')
-    await record(p, `tournament-join:${inv.id}`, { kind: 'booking', title: `${kid.firstName} ${kid.lastName} joined ${s.name} (${t.name}) from the join link`, detail: r.status === 'paid' ? 'Place confirmed' : 'Fee to pay to confirm', href: `/management/tournaments/${t.id}?squad=${s.id}` }).catch(() => null)
+    await record(p, `tournament-join:${inv.id}`, { kind: 'booking', title: `${kid.firstName} ${kid.lastName} joined ${s.name} (${t.name}) from the join link`, detail: r.status === 'paid' ? 'Place confirmed' : 'Fee to pay to confirm', href: `/management/tournaments/${t.id}/teams/${s.id}` }).catch(() => null)
     return { to: r.payUrl ?? `/tournaments/invite/${inv.token}?done=${r.status}`, status: r.status }
   } catch (e) {
     // Couldn't take the place (e.g. it filled up a moment ago): don't leave a half-made invite holding a place

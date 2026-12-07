@@ -6,6 +6,7 @@ import { payload } from '@/lib/payload'
 import { managementOrNull } from '@/lib/management'
 import { localToUtc } from '@/lib/time'
 import { invitePlayers, TournamentError } from '@/tournaments/service'
+import { teamPath, tournamentPath, tournamentsPath } from './paths'
 
 const go = (path: string, kind: 'done' | 'error', msg: string): never => redirect(`${path}${path.includes('?') ? '&' : '?'}${kind}=${encodeURIComponent(msg)}`)
 const s = (fd: FormData, k: string) => String(fd.get(k) ?? '').trim()
@@ -23,7 +24,7 @@ function tournamentData(fd: FormData, back: string) {
   const rsvp = localToUtc(rsvpDate, s(fd, 'rsvpTime') || '20:00')
   if (rsvp.toISOString().slice(0, 10) > start) go(back, 'error', 'The RSVP deadline must be before the tournament.')
   const size = num(fd, 'squadSize') ?? 10
-  if (!(size >= 1 && size <= 40)) go(back, 'error', 'Squad size must be 1–40.')
+  if (!(size >= 1 && size <= 40)) go(back, 'error', 'Team size must be 1–40.')
   const fee = num(fd, 'fee')
   if (fee !== null && !(fee >= 0)) go(back, 'error', 'The fee must be a number.')
   return {
@@ -34,36 +35,56 @@ function tournamentData(fd: FormData, back: string) {
 }
 
 export async function createTournament(fd: FormData) {
-  if (!(await managementOrNull())) go('/management/tournaments', 'error', 'Management only.')
-  const t = await (await payload()).create({ collection: 'rfa-tournaments', overrideAccess: true, data: tournamentData(fd, '/management/tournaments') })
-  redirect(`/management/tournaments/${t.id}?done=${encodeURIComponent('Tournament created — now add a squad.')}`)
+  const back = `${tournamentsPath}/new`
+  if (!(await managementOrNull())) go(back, 'error', 'Management only.')
+  const t = await (await payload()).create({ collection: 'rfa-tournaments', overrideAccess: true, data: tournamentData(fd, back) })
+  revalidatePath(tournamentsPath)
+  redirect(`${tournamentPath(t.id)}?done=${encodeURIComponent('Tournament created. Now create its first team.')}`)
 }
 
 export async function updateTournament(fd: FormData) {
   const id = Number(fd.get('id'))
-  const back = `/management/tournaments/${id}`
+  const back = tournamentPath(id)
   if (!(await managementOrNull())) go(back, 'error', 'Management only.')
   await (await payload()).update({ collection: 'rfa-tournaments', id, overrideAccess: true, data: tournamentData(fd, back) })
   revalidatePath(back)
-  go(back, 'done', 'Saved.')
+  go(back, 'done', 'Tournament details saved.')
 }
 
+/** Create a team in a tournament (its team page is made straight away). */
 export async function addSquad(fd: FormData) {
   const id = Number(fd.get('tournament'))
-  const back = `/management/tournaments/${id}`
+  const back = tournamentPath(id)
   if (!(await managementOrNull())) go(back, 'error', 'Management only.')
   const name = s(fd, 'name')
-  if (!name) go(back, 'error', 'Name the squad, e.g. U11 Squad A.')
+  if (!name) go(back, 'error', 'Name the team, e.g. U11 Team A.')
   const years = s(fd, 'birthYears').split(/[\s,]+/).map(Number).filter((y) => y > 1990 && y < 2100)
   const limit = num(fd, 'limit')
-  const sq = await (await payload()).create({ collection: 'tournament-squads', overrideAccess: true, data: { tournament: id, name, birthYears: years, limit: limit || null } })
-  redirect(`${back}?squad=${sq.id}&done=${encodeURIComponent(`${name} added — choose players to invite.`)}#squad-${sq.id}`)
+  if (limit !== null && !(limit >= 1 && limit <= 40)) go(back, 'error', 'Team size must be 1–40 (or blank for the tournament’s).')
+  const p = await payload()
+  const sq = await p.create({ collection: 'tournament-squads', overrideAccess: true, data: { tournament: id, name, birthYears: years, limit: limit || null } })
+  const { ensureTournamentTeam } = await import('@/tournaments/service')
+  await ensureTournamentTeam(p, sq.id)
+  revalidatePath(back)
+  redirect(`${teamPath(id, sq.id, 'invite')}&done=${encodeURIComponent(`${name} created. Choose players to invite.`)}`)
+}
+
+/** Make the team page for an older team that doesn't have one yet. */
+export async function createTeamPage(fd: FormData) {
+  const tid = Number(fd.get('tournament'))
+  const id = Number(fd.get('squad'))
+  const back = teamPath(tid, id, 'page')
+  if (!(await managementOrNull())) go(back, 'error', 'Management only.')
+  const { ensureTournamentTeam } = await import('@/tournaments/service')
+  await ensureTournamentTeam(await payload(), id)
+  revalidatePath(back)
+  go(back, 'done', 'Team page created.')
 }
 
 export async function invite(fd: FormData) {
   const tid = Number(fd.get('tournament'))
   const squad = Number(fd.get('squad'))
-  const back = `/management/tournaments/${tid}?squad=${squad}`
+  const back = teamPath(tid, squad, 'invite')
   const me = await managementOrNull()
   if (!me) go(back, 'error', 'Management only.')
   const keys = fd.getAll('player').map(String).filter(Boolean)
@@ -78,7 +99,7 @@ export async function invite(fd: FormData) {
     if (!(e instanceof TournamentError)) throw e
     go(back, 'error', e.message)
   }
-  revalidatePath(`/management/tournaments/${tid}`)
+  revalidatePath(tournamentPath(tid), 'layout')
   go(back, 'done', msg)
 }
 
@@ -86,7 +107,7 @@ export async function invite(fd: FormData) {
 export async function reinvite(fd: FormData) {
   const tid = Number(fd.get('tournament'))
   const squad = Number(fd.get('squad'))
-  const back = `/management/tournaments/${tid}?squad=${squad}`
+  const back = teamPath(tid, squad)
   const me = await managementOrNull()
   if (!me) go(back, 'error', 'Management only.')
   const ids = fd.getAll('invite').map(Number).filter(Boolean)
@@ -99,66 +120,71 @@ export async function reinvite(fd: FormData) {
     if (!(e instanceof TournamentError)) throw e
     go(back, 'error', e.message)
   }
-  revalidatePath(`/management/tournaments/${tid}`)
+  revalidatePath(tournamentPath(tid), 'layout')
   go(back, 'done', msg)
 }
 
 export async function withdrawInvite(fd: FormData) {
   const tid = Number(fd.get('tournament'))
-  const back = `/management/tournaments/${tid}?squad=${Number(fd.get('squad'))}`
+  const back = teamPath(tid, Number(fd.get('squad')))
   if (!(await managementOrNull())) go(back, 'error', 'Management only.')
   await (await payload()).update({ collection: 'tournament-invites', id: Number(fd.get('invite')), overrideAccess: true, data: { status: 'withdrawn' } })
-  go(back, 'done', 'Invite withdrawn — that place is free to invite someone else.')
+  revalidatePath(tournamentPath(tid), 'layout')
+  go(back, 'done', 'Invite withdrawn. That place is free to invite someone else.')
 }
 
-/** Edit a squad: name, years of birth and squad size (never below the players who've already accepted). */
+/** Edit a team: name, years of birth, team size (never below the players who've already accepted) and coaches. */
 export async function updateSquad(fd: FormData) {
   const tid = Number(fd.get('tournament'))
   const id = Number(fd.get('squad'))
-  const back = `/management/tournaments/${tid}?squad=${id}`
+  const back = teamPath(tid, id, 'settings')
   if (!(await managementOrNull())) go(back, 'error', 'Management only.')
   const name = s(fd, 'name')
-  if (!name) go(back, 'error', 'The squad needs a name.')
+  if (!name) go(back, 'error', 'The team needs a name.')
   const years = s(fd, 'birthYears').split(/[\s,]+/).map(Number).filter((y) => y > 1990 && y < 2100)
   const limit = num(fd, 'limit')
-  if (limit !== null && !(limit >= 1 && limit <= 40)) go(back, 'error', 'Squad size must be 1–40 (or blank for the tournament’s).')
+  if (limit !== null && !(limit >= 1 && limit <= 40)) go(back, 'error', 'Team size must be 1–40 (or blank for the tournament’s).')
   const p = await payload()
   const t = await p.findByID({ collection: 'rfa-tournaments', id: tid, depth: 0, overrideAccess: true })
   const { totalDocs: taken } = await p.count({ collection: 'tournament-invites', where: { squad: { equals: id }, status: { in: ['accepted', 'paid'] } }, overrideAccess: true })
   const size = limit ?? t.squadSize ?? 10
-  if (size < taken) go(back, 'error', `${taken} players have already accepted — the squad size can’t be less than ${taken}. Withdraw a player first.`)
+  if (size < taken) go(back, 'error', `${taken} players have already accepted so the team size can’t be less than ${taken}. Withdraw a player first.`)
   const coaches = fd.getAll('coaches').map(Number).filter(Boolean)
   await p.update({ collection: 'tournament-squads', id, overrideAccess: true, data: { name, birthYears: years, limit: limit || null, coaches } })
   // Keep the squad's team page in step (name, coaches, tournament info) — created the first time
   const { ensureTournamentTeam } = await import('@/tournaments/service')
   await ensureTournamentTeam(p, id)
-  revalidatePath(`/management/tournaments/${tid}`)
+  revalidatePath(tournamentPath(tid), 'layout')
   go(back, 'done', `${name} saved.`)
 }
 
-/** Remove a squad nobody has been invited to. */
+/** Remove a team nobody has been invited to. */
 export async function deleteSquad(fd: FormData) {
   const tid = Number(fd.get('tournament'))
   const id = Number(fd.get('squad'))
-  const back = `/management/tournaments/${tid}`
-  if (!(await managementOrNull())) go(`${back}?squad=${id}`, 'error', 'Management only.')
+  const back = tournamentPath(tid)
+  if (!(await managementOrNull())) go(teamPath(tid, id, 'settings'), 'error', 'Management only.')
   const p = await payload()
   const { totalDocs } = await p.count({ collection: 'tournament-invites', where: { squad: { equals: id } }, overrideAccess: true })
-  if (totalDocs) go(`${back}?squad=${id}`, 'error', 'Players have been invited to this squad — withdraw them instead of removing the squad.')
+  if (totalDocs) go(teamPath(tid, id, 'settings'), 'error', 'Players have been invited to this team. Withdraw them instead of deleting the team.')
+  const sq = await p.findByID({ collection: 'tournament-squads', id, depth: 0, overrideAccess: true })
   await p.delete({ collection: 'tournament-squads', id, overrideAccess: true })
-  revalidatePath(back)
-  go(back, 'done', 'Squad removed.')
+  // Its team page is archived (families stop seeing it; notices are kept)
+  const teamId = sq.team ? (typeof sq.team === 'object' ? sq.team.id : sq.team) : null
+  if (teamId) await p.update({ collection: 'teams', id: teamId, overrideAccess: true, data: { archived: true } }).catch(() => null)
+  revalidatePath(back, 'layout')
+  go(back, 'done', `${sq.name} deleted.`)
 }
 
 /** Turn a squad's join link on or off. */
 export async function joinLinkAction(fd: FormData) {
   const tid = Number(fd.get('tournament'))
   const id = Number(fd.get('squad'))
-  const back = `/management/tournaments/${tid}?squad=${id}`
+  const back = teamPath(tid, id, 'invite')
   if (!(await managementOrNull())) go(back, 'error', 'Management only.')
   const open = fd.get('open') === 'on'
   const { setJoinLink } = await import('@/tournaments/service')
   await setJoinLink(await payload(), id, open)
-  revalidatePath(`/management/tournaments/${tid}`)
-  go(back, 'done', open ? 'Join link is on — copy it and share it with the group.' : 'Join link turned off — the link no longer works.')
+  revalidatePath(tournamentPath(tid), 'layout')
+  go(back, 'done', open ? 'Join link is on. Copy it and share it with the group.' : 'Join link turned off. The link no longer works.')
 }
