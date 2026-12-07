@@ -108,7 +108,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const teamItems: Item[] = []
   for (const { team: t, players, coach } of teams) {
     if (coach && !players.length) continue
-    const nextFixture = (t.fixtures ?? []).filter((f) => Date.parse(f.startsAt) >= now).sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0]
+    const nextFixture = (t.fixtures ?? []).filter((f) => !f.possible && Date.parse(f.startsAt) >= now).sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0]
     if (nextFixture) teamItems.push({ key: `f${t.id}`, date: nextFixture.startsAt, title: `${t.name} vs ${nextFixture.opponent}`, detail: [players.join(', '), formatDate(nextFixture.startsAt, { hour: 'numeric', minute: '2-digit' }), nextFixture.venue].filter(Boolean).join(' · '), badge: 'Club', href: `/teams/${t.slug}#fixtures` })
     const next = (t.training ?? [])
       .flatMap((tr) => Array.from({ length: 8 }, (_, d) => { const ymd = localYmd(new Date(now + d * 86_400_000)); return weekdayOf(ymd) === tr.day ? { tr, at: localToUtc(ymd, tr.start) } : null }).filter((x): x is { tr: (typeof tr); at: Date } => Boolean(x && x.at.getTime() >= now - 60 * 60_000)))

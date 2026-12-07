@@ -33,13 +33,13 @@ export async function foundationTeams(p: Payload): Promise<Team[]> {
   return docs as Team[]
 }
 
-export type FixtureRow = { key: string; team: Pick<Team, 'id' | 'name' | 'slug' | 'event' | 'type'>; startsAt: string; endsAt?: string | null; opponent: string; venue?: string | null; round?: string | null; result?: string | null }
+export type FixtureRow = { key: string; id?: string | null; team: Pick<Team, 'id' | 'name' | 'slug' | 'event' | 'type'>; startsAt: string; endsAt?: string | null; opponent: string; venue?: string | null; round?: string | null; result?: string | null; possible?: boolean | null }
 
 /** All the teams' fixtures in start order (optionally only from `from`). */
 export function fixtureRows(teams: Team[], o: { from?: Date } = {}): FixtureRow[] {
   const from = o.from?.toISOString()
   return teams
-    .flatMap((t) => (t.fixtures ?? []).filter((f) => !from || (f.endsAt ?? f.startsAt) >= from).map((f) => ({ key: `${t.id}-${f.id ?? f.startsAt}`, team: { id: t.id, name: t.name, slug: t.slug, event: t.event, type: t.type }, startsAt: f.startsAt, endsAt: f.endsAt, opponent: f.opponent, venue: f.venue, round: f.round, result: f.result })))
+    .flatMap((t) => (t.fixtures ?? []).filter((f) => !from || (f.endsAt ?? f.startsAt) >= from).map((f) => ({ key: `${t.id}-${f.id ?? f.startsAt}`, id: f.id, team: { id: t.id, name: t.name, slug: t.slug, event: t.event, type: t.type }, startsAt: f.startsAt, endsAt: f.endsAt, opponent: f.opponent, venue: f.venue, round: f.round, result: f.result, possible: f.possible })))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.team.name.localeCompare(b.team.name))
 }
 
@@ -47,11 +47,12 @@ export function fixtureRows(teams: Team[], o: { from?: Date } = {}): FixtureRow[
 export function fixtureEvents(rows: FixtureRow[], base: string): CalEvent[] {
   return rows.map((f) => ({
     uid: `fx${f.key}@rowvilleeagles`,
-    title: `${teamTitle(f.team)} vs ${f.opponent}${f.round ? ` (${f.round})` : ''}`,
+    // A possible final says so, so nobody plans around a game the team may not play
+    title: f.possible ? `(Possible) ${teamTitle(f.team)}: ${f.round || 'Final'} – ${f.opponent}` : `${teamTitle(f.team)} vs ${f.opponent}${f.round ? ` (${f.round})` : ''}`,
     start: f.startsAt,
     end: f.endsAt ?? new Date(Date.parse(f.startsAt) + (f.team.type === 'tournament' ? 60 : 90) * 60_000).toISOString(),
     location: f.venue,
-    description: f.result ? `Result: ${f.result}` : null,
+    description: f.possible ? 'Possible final: only played if the team qualifies. We’ll update this once results are in.' : f.result ? `Result: ${f.result}` : null,
     url: `${base}/teams/${f.team.slug}#fixtures`,
   }))
 }

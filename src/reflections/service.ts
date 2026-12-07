@@ -56,7 +56,7 @@ export async function reflectionTeams(payload: Payload, s?: ReflectionSettingsT)
 export const teamUsesReflections = (team: Team, s: ReflectionSettingsT) => s.enabled && team.type === 'rowville' && !team.archived && (!s.teams.length || s.teams.includes(team.id))
 
 export function fixtureWindow(team: Team, fixture: Fixture, s: ReflectionSettingsT): ReflectionWindow {
-  const next = nextFixtureAfter((team.fixtures ?? []) as Fixture[], fixture)
+  const next = nextFixtureAfter(((team.fixtures ?? []) as Fixture[]).filter((f) => !f.possible), fixture)
   return reflectionWindow(fixture.startsAt, next?.startsAt, s.window)
 }
 
@@ -185,7 +185,7 @@ export async function playerGames(payload: Payload, participantId: number, opts:
   const byFixture = new Map(refl.map((r) => [r.fixtureId, r]))
   const since = opts.since?.getTime() ?? 0
   const out: PlayerGame[] = []
-  for (const team of teams) for (const f of (team.fixtures ?? []) as Fixture[]) {
+  for (const team of teams) for (const f of ((team.fixtures ?? []) as Fixture[]).filter((f) => !f.possible)) {
     if (Date.parse(f.startsAt) < since) continue
     const window = fixtureWindow(team, f, settings)
     out.push({ team, fixture: f, window, state: windowState(window), reflection: byFixture.get(f.id) ?? null })
@@ -279,7 +279,7 @@ export async function sendReflectionReminders(payload: Payload, now = new Date()
   if (!s.enabled) return counts
   const teams = await reflectionTeams(payload, s)
   for (const team of teams) {
-    for (const f of (team.fixtures ?? []) as Fixture[]) {
+    for (const f of ((team.fixtures ?? []) as Fixture[]).filter((f) => !f.possible)) {
       const w = fixtureWindow(team, f, s)
       if (windowState(w, now) !== 'open') continue
       // Only games whose window opened recently get the "it's open" email (nothing for old games when this is switched on)
@@ -340,7 +340,7 @@ export type FixtureSummary = { fixture: Fixture; state: WindowState; window: Ref
 export async function teamFixtureSummaries(payload: Payload, team: Team, viewerId: number, s?: ReflectionSettingsT, weeks = 10): Promise<FixtureSummary[]> {
   const settings = s ?? (await reflectionSettings(payload))
   const since = Date.now() - weeks * 7 * 86_400_000
-  const fixtures = ((team.fixtures ?? []) as Fixture[]).filter((f) => Date.parse(f.startsAt) >= since && Date.parse(f.startsAt) <= Date.now())
+  const fixtures = ((team.fixtures ?? []) as Fixture[]).filter((f) => !f.possible && Date.parse(f.startsAt) >= since && Date.parse(f.startsAt) <= Date.now())
   if (!fixtures.length) return []
   const members = (await activeMembers(payload, team.id)).length
   const { docs } = await payload.find({ collection: 'match-reflections', where: { team: { equals: team.id }, fixtureId: { in: fixtures.map((f) => f.id) } }, depth: 0, limit: 2000, pagination: false, overrideAccess: true, select: { fixtureId: true, status: true, feedback: true } })

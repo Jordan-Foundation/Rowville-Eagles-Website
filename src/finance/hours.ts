@@ -130,7 +130,7 @@ export async function hourLines(p: Payload, fromYmd: string, toYmd: string, o: {
         }
       }
       for (const f of t.fixtures ?? []) {
-        if (!f.startsAt || !inRange(f.startsAt)) continue
+        if (!f.startsAt || f.possible || !inRange(f.startsAt)) continue
         const minutes = s.eaglesGameMinutes || 90
         for (const coachId of coachIds) lines.push({ key: `eg:${t.id}:${f.id}:${coachId}`, coachId, date: localYmd(new Date(f.startsAt)), startsAt: f.startsAt, endsAt: new Date(Date.parse(f.startsAt) + minutes * 60_000).toISOString(), minutes, kind: 'eagles-game', venue: f.venue ?? null, client: `${t.name} vs ${f.opponent}` })
       }

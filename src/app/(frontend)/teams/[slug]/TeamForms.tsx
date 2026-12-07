@@ -114,8 +114,28 @@ export function FixtureForm({ slug }: { slug: string }) {
   )
 }
 
-export function FixtureTools({ slug, id, result }: { slug: string; id: string; result?: string | null }) {
+export function FixtureTools({ slug, id, result, possible }: { slug: string; id: string; result?: string | null; possible?: boolean | null }) {
   const [state, action, pending] = useActionState<TeamState, FormData>(saveFixture, {})
+  if (possible) {
+    return (
+      <span className="flex flex-wrap items-center gap-2" data-final-tools>
+        <form action={action} className="flex gap-1">
+          <input type="hidden" name="slug" value={slug} />
+          <input type="hidden" name="fixtureId" value={id} />
+          <input type="hidden" name="op" value="confirm" />
+          <input name="opponent" aria-label="Opponent (if known)" placeholder="Opponent, if known" className="w-36 rounded-lg border border-line bg-surface px-2 py-1 text-xs" />
+          <button disabled={pending} className={ghost}>We’re in</button>
+        </form>
+        <form action={action}>
+          <input type="hidden" name="slug" value={slug} />
+          <input type="hidden" name="fixtureId" value={id} />
+          <input type="hidden" name="op" value="delete" />
+          <button disabled={pending} className={ghost}>Didn’t qualify</button>
+        </form>
+        {state.error && <span className="text-xs text-red-700">{state.error}</span>}
+      </span>
+    )
+  }
   return (
     <span className="flex flex-wrap items-center gap-2">
       <form action={action} className="flex gap-1">
@@ -133,6 +153,19 @@ export function FixtureTools({ slug, id, result }: { slug: string; id: string; r
       </form>
       {state.error && <span className="text-xs text-red-700">{state.error}</span>}
     </span>
+  )
+}
+
+/** Clears every possible final from the team (e.g. once the group games are over and the team is out). */
+export function ClearPossibleFinals({ slug, count }: { slug: string; count: number }) {
+  const [state, action, pending] = useActionState<TeamState, FormData>(saveFixture, {})
+  return (
+    <form action={action} onSubmit={(e) => { if (!confirm(`Remove all ${count} possible final${count === 1 ? '' : 's'}?`)) e.preventDefault() }} className="flex flex-wrap items-center gap-2" data-clear-possible>
+      <input type="hidden" name="slug" value={slug} />
+      <input type="hidden" name="op" value="clearPossible" />
+      <button disabled={pending} className={ghost}>Remove all possible finals</button>
+      <Msg s={state} />
+    </form>
   )
 }
 
