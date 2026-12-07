@@ -1,0 +1,229 @@
+import Link from 'next/link'
+import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
+import { requireManagement } from '@/lib/management'
+import { payload, formatDate } from '@/lib/payload'
+import { birthYearOf, groupLabel } from '@/lib/age-groups'
+import { joinUrl, openPlaces, squadCounts, squadLimit, tournamentPlayers } from '@/tournaments/service'
+import type { Team } from '@/payload-types'
+import { CopyText } from '@/components/CopyText'
+import { DownloadCsv } from '@/components/management/DownloadCsv'
+import { NoticeForm } from '@/app/(frontend)/teams/[slug]/TeamForms'
+import { createTeamPage, deleteSquad, invite, joinLinkAction, reinvite, updateSquad, withdrawInvite } from '../../../actions'
+import { loadTournament, relId, whenText } from '../../../data'
+import { TEAM_TABS, tabOf, teamPath, tournamentPath } from '../../../paths'
+
+export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'Tournament team', robots: { index: false } }
+
+const input = 'min-h-10 border border-line bg-surface px-2 text-sm'
+const btn = 'min-h-10 bg-white px-4 text-xs font-semibold uppercase tracking-[0.12em] text-black'
+const btn2 = 'min-h-10 border border-line px-4 text-xs font-semibold uppercase tracking-[0.12em]'
+const LABEL: Record<string, string> = { invited: 'No response yet', accepted: 'Accepted, fee unpaid', paid: 'Confirmed', declined: 'Declined', expired: 'Expired', withdrawn: 'Withdrawn' }
+const ORDER = ['paid', 'accepted', 'invited', 'expired', 'declined', 'withdrawn']
+
+type SP = { tab?: string; years?: string; q?: string; who?: string; done?: string; error?: string }
+
+/** One tournament team: its players, invites and join link, team page and settings. */
+export default async function TournamentTeamPage({ params, searchParams }: { params: Promise<{ id: string; sid: string }>; searchParams: Promise<SP> }) {
+  const { id, sid } = await params
+  await requireManagement(teamPath(id, sid))
+  const sp = await searchParams
+  const tab = tabOf(sp.tab)
+  const p = await payload()
+  const data = await loadTournament(p, Number(id))
+  const s = data?.teams.find((x) => x.id === Number(sid))
+  if (!data || !s) notFound()
+  const { t, teams, invites, inTeam } = data
+  const list = [...inTeam(s)].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || (a.playerName ?? '').localeCompare(b.playerName ?? ''))
+  const c = squadCounts(list)
+  const limit = squadLimit(t, s)
+  const room = openPlaces(limit, list)
+  const open = new Date(t.rsvpDeadline) > new Date()
+  const team = s.team ? ((await p.findByID({ collection: 'teams', id: relId(s.team)!, depth: 0, overrideAccess: true, disableErrors: true })) as Team | null) : null
+  const hidden = (
+    <>
+      <input type="hidden" name="tournament" value={t.id} />
+      <input type="hidden" name="squad" value={s.id} />
+    </>
+  )
+
+  return (
+    <div className="max-w-5xl space-y-8 pb-16">
+      <header>
+        <p><Link href={tournamentPath(t.id)} className="text-sm text-muted underline">← {t.name}</Link></p>
+        <h1 className="mt-2 font-display text-4xl font-semibold uppercase">{s.name}</h1>
+        <p className="mt-1 text-sm text-muted">{t.name} · {whenText(t)}{(s.birthYears ?? []).length ? ` · born ${(s.birthYears ?? []).join(', ')}` : ''}</p>
+        <p className="mt-1 text-sm" data-team-summary>{c.paid} of {limit} confirmed{c.accepted - c.paid ? ` · ${c.accepted - c.paid} still to pay` : ''}{c.noResponse ? ` · ${c.noResponse} waiting for a reply` : ''}{c.declined ? ` · ${c.declined} declined` : ''}{c.expired ? ` · ${c.expired} expired` : ''}</p>
+        {teams.length > 1 && (
+          <nav aria-label="Other teams" className="mt-3 flex flex-wrap gap-2 text-xs">
+            {teams.map((x) => <Link key={x.id} href={teamPath(t.id, x.id, tab)} aria-current={x.id === s.id ? 'page' : undefined} className={`border px-3 py-1.5 ${x.id === s.id ? 'border-white text-ink' : 'border-line text-muted hover:text-ink'}`}>{x.name}</Link>)}
+          </nav>
+        )}
+      </header>
+
+      <nav aria-label="Team" className="flex flex-wrap gap-x-5 gap-y-2 border-b border-line text-sm">
+        {TEAM_TABS.map((x) => (
+          <Link key={x.key} href={teamPath(t.id, s.id, x.key)} aria-current={x.key === tab ? 'page' : undefined} className={`-mb-px border-b-2 pb-2 ${x.key === tab ? 'border-white font-semibold text-ink' : 'border-transparent text-muted hover:text-ink'}`} data-tab={x.key}>{x.label}</Link>
+        ))}
+      </nav>
+
+      {sp.done && <p role="status" className="border border-emerald-500/40 p-3 text-sm">{sp.done}</p>}
+      {sp.error && <p role="alert" className="border border-red-500/40 p-3 text-sm text-red-300">{sp.error}</p>}
+
+      {tab === 'players' && (() => {
+        const expired = list.filter((i) => i.status === 'expired')
+        return (
+          <section className="space-y-4" aria-label="Players">
+            {expired.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border border-line p-3" data-expired-bar>
+                <p className="text-sm">{expired.length} invite{expired.length === 1 ? '' : 's'} expired{open ? '. Re-inviting sends the invite email and text again with a new link and the new reply-by date.' : '. Move the RSVP deadline later (Tournament details) to re-invite.'}</p>
+                {open && (
+                  <form action={reinvite}>
+                    {hidden}
+                    {expired.map((i) => <input key={i.id} type="hidden" name="invite" value={i.id} />)}
+                    <button className={btn} disabled={expired.length > room} title={expired.length > room ? `Only ${room} place${room === 1 ? '' : 's'} left` : undefined}>Re-invite all expired ({expired.length})</button>
+                  </form>
+                )}
+              </div>
+            )}
+            <div className="overflow-x-auto border border-line">
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs text-muted"><tr><th className="px-3 py-2 font-medium">Player</th><th className="px-3 py-2 font-medium">Born</th><th className="px-3 py-2 font-medium">Status</th><th className="px-3 py-2 font-medium" /></tr></thead>
+                <tbody className="divide-y divide-line">
+                  {list.length ? list.map((i) => (
+                    <tr key={i.id} data-invite={i.playerName} data-status={i.status}>
+                      <td className="px-3 py-2">{i.playerName}</td>
+                      <td className="px-3 py-2">{i.birthYear ?? ''}</td>
+                      <td className="px-3 py-2">{LABEL[i.status] ?? i.status}{i.reminderAt && i.status === 'invited' ? ' · reminded' : ''}{i.paidAt && i.status === 'paid' ? <span className="text-xs text-muted"> · {formatDate(i.paidAt, { day: 'numeric', month: 'short' })}</span> : null}</td>
+                      <td className="px-3 py-2 text-right">
+                        {['invited', 'accepted'].includes(i.status) && <form action={withdrawInvite}>{hidden}<input type="hidden" name="invite" value={i.id} /><button className="text-xs underline">Withdraw</button></form>}
+                        {i.status === 'expired' && open && <form action={reinvite}>{hidden}<input type="hidden" name="invite" value={i.id} /><button className="text-xs underline" disabled={!room} aria-label={`Re-invite ${i.playerName}`}>Re-invite</button></form>}
+                      </td>
+                    </tr>
+                  )) : <tr><td colSpan={4} className="px-3 py-3 text-muted">Nobody invited yet. <Link href={teamPath(t.id, s.id, 'invite')} className="underline">Invite players</Link></td></tr>}
+                </tbody>
+              </table>
+            </div>
+            {team && <DownloadCsv list="team-members" params={{ team: team.id }} label="Download confirmed players (CSV)" />}
+          </section>
+        )
+      })()}
+
+      {tab === 'invite' && await (async () => {
+        const years = sp.years !== undefined ? sp.years.split(/[\s,]+/).map(Number).filter(Boolean) : ((s.birthYears ?? []) as number[])
+        const who = sp.who === 'rfa' || sp.who === 'eagles' || sp.who === 'trials' ? sp.who : 'all'
+        const here = new Set(list.map((i) => relId(i.participant)))
+        const elsewhere = new Map<number, string>()
+        for (const i of invites) if (relId(i.squad) !== s.id && ['invited', 'accepted', 'paid'].includes(i.status)) elsewhere.set(relId(i.participant)!, teams.find((x) => x.id === relId(i.squad))?.name ?? 'another team')
+        const players = (await tournamentPlayers(p, { birthYears: years, q: sp.q, who })).filter((k) => !k.participantId || !here.has(k.participantId))
+        return (
+          <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]" aria-label="Invite players">
+            <div className="border border-line p-4">
+              <h2 className="font-semibold">Invite players <span className="text-sm font-normal text-muted">· {room} place{room === 1 ? '' : 's'} left to invite{list.some((i) => i.status === 'declined' || i.status === 'expired') ? ' (declined and expired places are free again)' : ''}</span></h2>
+              <form className="mt-3 flex flex-wrap items-end gap-2" aria-label="Filter players">
+                <input type="hidden" name="tab" value="invite" />
+                <label className="grid gap-1 text-xs text-muted">Years of birth<input name="years" defaultValue={years.join(', ')} placeholder="any" className={`${input} w-36`} /></label>
+                <label className="grid gap-1 text-xs text-muted">Name<input name="q" defaultValue={sp.q ?? ''} className={input} /></label>
+                <label className="grid gap-1 text-xs text-muted">Players<select name="who" defaultValue={who} className={input}><option value="all">All players</option><option value="rfa">RFA players only</option><option value="eagles">Rowville Eagles players only</option><option value="trials">Eagles trial players only</option></select></label>
+                <button className={btn2}>Filter</button>
+              </form>
+              <form action={invite} className="mt-4 space-y-3" aria-label="Invite ticked players">
+                {hidden}
+                {players.length ? (
+                  <ul className="grid gap-1 sm:grid-cols-2">
+                    {players.map((k) => {
+                      const by = birthYearOf(k.dateOfBirth)
+                      const other = k.participantId ? elsewhere.get(k.participantId) : undefined
+                      return (
+                        <li key={k.key} data-invitable={k.key}><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="player" value={k.key} aria-label={`Invite ${k.firstName} ${k.lastName}`} /> {k.firstName} {k.lastName} <span className="text-xs text-muted">{by ? `${by} · ${groupLabel(by)}` : ''}{k.rfa ? ' · RFA' : ''}{k.eagles ? ' · Eagles' : ''}{k.trial ? ' · Trial' : ''}{other ? ` · in ${other}` : ''}</span></label></li>
+                      )
+                    })}
+                  </ul>
+                ) : <p className="text-sm text-muted">No players match.</p>}
+                <button className={btn} disabled={!players.length || !room || !open}>Invite ticked players</button>
+                {!open && <p className="text-xs text-muted">The RSVP deadline has passed. Move it later in Tournament details to invite more players.</p>}
+              </form>
+            </div>
+            <aside className="space-y-3 self-start border border-line p-4" data-join-link={s.joinOpen ? 'on' : 'off'}>
+              <h2 className="font-semibold">Join link</h2>
+              <p className="text-sm text-muted">Share it with a group (e.g. a team chat). Families open it, choose their player and take a place{t.fee ? ` (paying the $${t.fee.toFixed(2)} fee)` : ''}, until the team is full or the RSVP deadline.{(s.birthYears ?? []).length ? ` Only players born in ${(s.birthYears ?? []).join(' or ')} can join.` : ''}</p>
+              {s.joinOpen && s.joinToken ? (
+                <>
+                  <CopyText value={joinUrl(s.joinToken)} />
+                  <form action={joinLinkAction}>{hidden}<button className="text-xs underline">Turn the link off</button></form>
+                </>
+              ) : (
+                <form action={joinLinkAction}>{hidden}<input type="hidden" name="open" value="on" /><button className={btn}>{s.joinToken ? 'Turn the link back on' : 'Create join link'}</button></form>
+              )}
+            </aside>
+          </section>
+        )
+      })()}
+
+      {tab === 'page' && (
+        <section className="space-y-4" aria-label="Team page">
+          {team ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-4 border border-line p-4">
+                <p className="max-w-xl text-sm text-muted">The team page is what families and coaches see: notices, fixtures, tournament info and Team Chat. You can post, edit and moderate everything there.{team.archived ? ' It is archived, so families can’t see it.' : ''}</p>
+                <Link href={`/teams/${team.slug}`} className={`${btn} inline-flex items-center`} data-team-page>Open the team page</Link>
+              </div>
+              <div className="border border-line p-4">
+                <h2 className="mb-3 font-semibold">Post a notice</h2>
+                <NoticeForm slug={team.slug} families={new Set(list.filter((i) => i.status === 'paid').map((i) => relId(i.account))).size} />
+              </div>
+              <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+                <li><Link href={`/management/broadcast?to=team:${team.id}`} className="underline">Email these families</Link></li>
+                <li><Link href={`/management/teams/${team.id}`} className="underline">Team page sections and fixtures link</Link></li>
+                <li><Link href={`/admin/collections/teams/${team.id}`} className="text-muted underline">More in the admin (photo, tournament info)</Link></li>
+              </ul>
+            </>
+          ) : (
+            <form action={createTeamPage} className="flex flex-wrap items-center justify-between gap-3 border border-line p-4">
+              {hidden}
+              <p className="text-sm text-muted">This team doesn’t have a team page yet.</p>
+              <button className={btn}>Create the team page</button>
+            </form>
+          )}
+        </section>
+      )}
+
+      {tab === 'settings' && await (async () => {
+        const { docs: coachUsers } = await p.find({ collection: 'users', where: { roles: { in: ['coach', 'admin', 'committee'] } }, sort: 'firstName', limit: 300, depth: 0, overrideAccess: true, pagination: false, select: { firstName: true, lastName: true, email: true } })
+        const coaches = new Set((s.coaches ?? []).map((x) => relId(x)))
+        return (
+          <section className="space-y-6" aria-label="Settings">
+            <form action={updateSquad} className="space-y-4 border border-line p-4" aria-label="Edit team">
+              {hidden}
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="grid gap-1 text-xs text-muted">Team name<input name="name" required defaultValue={s.name} className={input} /></label>
+                <label className="grid gap-1 text-xs text-muted">Years of birth<input name="birthYears" defaultValue={(s.birthYears ?? []).join(', ')} placeholder="any" className={`${input} w-32`} /></label>
+                <label className="grid gap-1 text-xs text-muted">Players (blank = {t.squadSize})<input name="limit" type="number" min={1} max={40} defaultValue={s.limit ?? ''} className={`${input} w-28`} /></label>
+              </div>
+              <fieldset className="text-sm">
+                <legend className="text-xs text-muted">Coaches (they can post notices, edit fixtures and run Team Chat on the team page)</legend>
+                <div className="mt-2 grid max-h-64 gap-1 overflow-y-auto sm:grid-cols-2">
+                  {coachUsers.map((u) => <label key={u.id} className="flex items-center gap-2"><input type="checkbox" name="coaches" value={u.id} defaultChecked={coaches.has(u.id)} /> {[u.firstName, u.lastName].filter(Boolean).join(' ') || u.email}</label>)}
+                </div>
+              </fieldset>
+              <button className={btn}>Save team</button>
+            </form>
+            <div className="border border-line p-4">
+              <h2 className="font-semibold">Delete team</h2>
+              {list.length ? (
+                <p className="mt-1 text-sm text-muted">Players have been invited to {s.name}, so it can’t be deleted. Withdraw them first.</p>
+              ) : (
+                <form action={deleteSquad} className="mt-2 flex flex-wrap items-center gap-3">
+                  {hidden}
+                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" required /> Delete {s.name} (its team page is archived)</label>
+                  <button className={btn2}>Delete team</button>
+                </form>
+              )}
+            </div>
+          </section>
+        )
+      })()}
+    </div>
+  )
+}

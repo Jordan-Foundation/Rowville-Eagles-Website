@@ -21,14 +21,17 @@ export function Breadcrumbs() {
   if (parts.length <= 1) return null
   // Some levels have no page of their own: send them somewhere useful
   const HREF: Record<string, string> = { '/management/area': '/management', '/management/families': '/management/search', '/management/players': '/management/search', '/management/reports/r': '/management/reports', '/management/foundation-plus/challenges': '/management/foundation-plus' }
-  const trail = parts.map((p, i) => ({ href: HREF['/' + parts.slice(0, i + 1).join('/')] ?? '/' + parts.slice(0, i + 1).join('/'), label: (parts[i - 1] === 'area' ? managementSections.find((x) => x.key === p)?.label : p === 'coaches' && parts[i - 1] === 'management' ? 'Coaches' : p === 'area' ? 'Dashboard' : CRUMBS[p]) ?? (/^\d+$/.test(p) ? 'Details' : p.replace(/-/g, ' ')) }))
+  const trail = parts
+    .map((p, i) => ({ href: HREF['/' + parts.slice(0, i + 1).join('/')] ?? '/' + parts.slice(0, i + 1).join('/'), label: (parts[i - 1] === 'area' ? managementSections.find((x) => x.key === p)?.label : p === 'coaches' && parts[i - 1] === 'management' ? 'Coaches' : p === 'area' ? 'Dashboard' : p === 'tournaments' ? 'Tournament teams' : parts[i - 1] === 'tournaments' && /^\d+$/.test(p) ? 'Tournament' : parts[i - 2] === 'tournaments' && p === 'teams' ? null : CRUMBS[p]) ?? (/^\d+$/.test(p) ? (parts[i - 1] === 'teams' && parts[i - 3] === 'tournaments' ? 'Team' : 'Details') : p.replace(/-/g, ' ')) }))
+    // A tournament's /teams level has no page of its own
+    .filter((c, i) => !(parts[i] === 'teams' && parts[i - 2] === 'tournaments'))
   const back = trail[trail.length - 2]
   return (
     <nav aria-label="Breadcrumb" className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
       <Link href={back.href} className="mr-2 font-semibold text-ink sm:hidden">← {back.label}</Link>
       <ol className="hidden flex-wrap items-center gap-2 sm:flex">
         {trail.map((c, i) => (
-          <li key={c.href} className="flex items-center gap-2">
+          <li key={`${i}-${c.href}`} className="flex items-center gap-2">
             {i > 0 && <span aria-hidden>/</span>}
             {i === trail.length - 1 ? <span aria-current="page" className="text-ink">{c.label}</span> : <Link href={c.href} className="hover:text-ink hover:underline">{c.label}</Link>}
           </li>
