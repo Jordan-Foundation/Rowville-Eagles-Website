@@ -22,7 +22,7 @@ describe('Tournament teams navigation', () => {
     expect(tabOf('settings')).toBe('settings')
     expect(tabOf('nonsense')).toBe('players')
     expect(tabOf(undefined)).toBe('players')
-    expect(TEAM_TABS.map((t) => t.label)).toEqual(['Players', 'Invite players', 'Team page', 'Settings'])
+    expect(TEAM_TABS.map((t) => t.label)).toEqual(['Players', 'Invite players', 'Fixtures', 'Team page', 'Settings'])
   })
 
   it('a tournament is past from the day after it ends', () => {

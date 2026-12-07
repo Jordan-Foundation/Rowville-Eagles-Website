@@ -641,6 +641,7 @@ export interface User {
   firstName?: string | null;
   lastName?: string | null;
   phone?: string | null;
+  calendarToken?: string | null;
   stripeCustomerAcademy?: string | null;
   loginLinkHash?: string | null;
   loginLinkExpires?: string | null;
@@ -1097,6 +1098,14 @@ export interface Team {
          * e.g. W 3–1
          */
         result?: string | null;
+        /**
+         * Optional
+         */
+        endsAt?: string | null;
+        /**
+         * e.g. Pool A, Round 2, Semi final
+         */
+        round?: string | null;
         id?: string | null;
       }[]
     | null;
@@ -6604,6 +6613,8 @@ export interface TeamsSelect<T extends boolean = true> {
         opponent?: T;
         venue?: T;
         result?: T;
+        endsAt?: T;
+        round?: T;
         id?: T;
       };
   training?:
@@ -6913,6 +6924,7 @@ export interface UsersSelect<T extends boolean = true> {
   firstName?: T;
   lastName?: T;
   phone?: T;
+  calendarToken?: T;
   stripeCustomerAcademy?: T;
   loginLinkHash?: T;
   loginLinkExpires?: T;

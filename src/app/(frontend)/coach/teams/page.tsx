@@ -17,6 +17,7 @@ export default async function CoachTeams() {
       <div>
         <h1 className="font-display text-4xl font-semibold uppercase tracking-tight sm:text-5xl">Teams</h1>
         <p className="mt-3 max-w-2xl text-muted">Teams you coach or manage: notices, fixtures, training and Team Chat. A number means new Team Chat posts since you last opened that team.</p>
+        <p className="mt-3"><Link href="/coach/fixtures" className="text-sm font-semibold underline">Fixtures for your teams and all Foundation teams →</Link></p>
       </div>
       {teams.length === 0 ? (
         <p className="panel border border-line p-6 text-muted">You’re not listed as a coach on any team yet — Management adds coaches to teams in the admin (Teams).</p>

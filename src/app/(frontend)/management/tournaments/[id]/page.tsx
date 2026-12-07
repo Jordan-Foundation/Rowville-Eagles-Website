@@ -7,7 +7,7 @@ import { squadCounts, squadLimit } from '@/tournaments/service'
 import { addSquad, updateTournament } from '../actions'
 import { TournamentFields } from '../Fields'
 import { loadTournament, whenText } from '../data'
-import { teamPath, tournamentPath, tournamentsPath } from '../paths'
+import { teamPath, tournamentPath, tournamentsPath, fixturesPath } from '../paths'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Tournament', robots: { index: false } }
@@ -36,6 +36,7 @@ export default async function TournamentPage({ params, searchParams }: { params:
         <h1 className="mt-2 font-display text-4xl font-semibold uppercase">{t.name}</h1>
         <p className="mt-1 text-sm text-muted">{whenText(t)}{t.venue ? ` · ${t.venue}` : ''} · RSVP by {formatDate(t.rsvpDeadline, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}{t.fee ? ` · $${t.fee.toFixed(2)} fee` : ' · no fee'}</p>
         {invites.length > 0 && <p className="mt-1 text-sm" data-tournament-counts>{all.paid} confirmed{all.accepted - all.paid ? ` · ${all.accepted - all.paid} still to pay` : ''}{all.noResponse ? ` · ${all.noResponse} waiting for a reply` : ''}{all.declined ? ` · ${all.declined} declined` : ''}</p>}
+        {teams.length > 0 && <p className="mt-4"><Link href={fixturesPath(t.id)} className="inline-flex min-h-10 items-center border border-line px-4 text-xs font-semibold uppercase tracking-[0.12em] hover:border-white" data-fixtures-link>All fixtures</Link></p>}
       </header>
       {sp.done && <p role="status" className="border border-emerald-500/40 p-3 text-sm">{sp.done}</p>}
       {sp.error && <p role="alert" className="border border-red-500/40 p-3 text-sm text-red-300">{sp.error}</p>}
