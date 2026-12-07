@@ -11,6 +11,7 @@ const items = [
   { href: '/coach/share', label: 'Share links' },
   { href: '/coach/groups', label: 'My groups' },
   { href: '/coach/teams', label: 'Teams' },
+  { href: '/coach/fixtures', label: 'Fixtures' },
   { href: '/coach/reviews', label: 'Reviews' },
   { href: '/coach/reports', label: 'Reports' },
   { href: '/coach/players', label: 'Players' },

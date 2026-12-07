@@ -80,6 +80,10 @@ export const Teams: CollectionConfig = {
           { name: 'venue', type: 'text' },
           { name: 'result', type: 'text', admin: { description: 'e.g. W 3–1' } },
         ] },
+        { type: 'row', fields: [
+          { name: 'endsAt', label: 'Finishes', type: 'date', admin: { date: { pickerAppearance: 'dayAndTime' }, description: 'Optional' } },
+          { name: 'round', label: 'Round / game', type: 'text', admin: { description: 'e.g. Pool A, Round 2, Semi final' } },
+        ] },
       ],
     },
     {

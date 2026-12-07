@@ -100,6 +100,7 @@ export async function saveFixture(_prev: TeamState, fd: FormData): Promise<TeamS
   } else return { error: 'Nothing to change.' }
   fixtures.sort((a, b) => a.startsAt.localeCompare(b.startsAt))
   await g.p.update({ collection: 'teams', id: g.team.id, overrideAccess: true, data: { fixtures } })
+  if (g.team.type === 'tournament') revalidatePath('/management/tournaments', 'layout') // the team's Fixtures tab in Management
   return done(g.team, 'Fixtures updated.')
 }
 

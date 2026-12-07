@@ -13,6 +13,9 @@ import { currentUser } from '@/lib/auth'
 import { teamAccess, teamTitle } from '@/teams/service'
 import type { ForumReply, Participant, Team, User } from '@/payload-types'
 import { FixtureForm, FixtureTools, ModTools, NoticeForm, NoticeTools, ReplyForm, ThreadForm, TrainingForm } from './TeamForms'
+import { CalendarLinks } from '@/components/CalendarLinks'
+import { calendarFeeds, calendarToken, seesFoundation } from '@/fixtures/calendar'
+import { siteBase } from '@/lib/seo'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Team', robots: { index: false } }
@@ -74,6 +77,16 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
     ? (await p.find({ pagination: false, collection: 'team-members', where: { team: { equals: team.id }, account: { equals: user.id }, active: { equals: true } }, depth: 1, limit: 10, overrideAccess: true })).docs.map((m) => m.participant).filter((x): x is Participant => Boolean(x && typeof x === 'object'))
     : []
   const reflectState = (f: (typeof fixtures)[number]) => windowState(fixtureWindow(team, f as Fixture, rs))
+  // Calendar: this person's own private link (all the teams they follow); coaches can open every Foundation team's games
+  const feeds = sections.fixtures !== false ? calendarFeeds(siteBase(), await calendarToken(p, user.id)) : null
+  const foundationLink = tournament && team.brand === 'academy' && access.manage && seesFoundation(user)
+    ? hasRole(user, 'coach')
+      ? '/coach/fixtures?show=all'
+      : await (async () => {
+          const sq = (await p.find({ collection: 'tournament-squads', where: { team: { equals: team.id } }, limit: 1, depth: 0, overrideAccess: true, pagination: false })).docs[0]
+          return sq ? `/management/tournaments/${typeof sq.tournament === 'object' ? sq.tournament.id : sq.tournament}/fixtures` : null
+        })()
+    : null
   const info = team.info ?? {}
   const infoRows = ([['Dates', info.dates], ['Venue(s)', info.venues], ['Schedule', info.schedule], ['What to bring', info.whatToBring], ['Costs', info.costs], ['Contacts', info.contacts]] as const).filter(([, v]) => v)
 
@@ -140,7 +153,7 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
                 <ul className="divide-y divide-line">
                   {fixtures.map((f) => (
                     <li key={f.id} className={`flex flex-wrap items-center justify-between gap-2 py-3 ${new Date(f.startsAt).getTime() < now && !f.result ? 'text-muted' : ''}`}>
-                      <span><strong>{stamp(f.startsAt)}</strong> · vs {f.opponent}{f.venue ? ` · ${f.venue}` : ''}</span>
+                      <span><strong>{stamp(f.startsAt)}{f.endsAt ? `–${formatDate(f.endsAt, { hour: 'numeric', minute: '2-digit' })}` : ''}</strong> · vs {f.opponent}{f.round ? ` · ${f.round}` : ''}{f.venue ? ` · ${f.venue}` : ''}</span>
                       <span className="flex items-center gap-3">
                         {f.result && <span className="rounded-full bg-brand px-3 py-1 text-xs font-semibold text-white">{f.result}</span>}
                         {reflecting && reflectState(f) === 'open' && myKids.map((k) => (
@@ -154,6 +167,12 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
                 </ul>
               )}
               {access.manage && <div className="mt-4 rounded-xl bg-surface-2 p-4"><FixtureForm slug={team.slug} /></div>}
+              {feeds && (fixtures.length > 0 || access.manage) && (
+                <div className="mt-5 border-t border-line pt-4">
+                  <CalendarLinks feed={feeds.mine} label="Add fixtures to your phone’s calendar" note="Games for all your teams appear in your calendar and stay up to date as fixtures are added or changed. The link is just for you, so please don’t share it." />
+                </div>
+              )}
+              {foundationLink && <p className="mt-4 text-sm"><Link href={foundationLink} className="font-semibold underline" data-foundation-fixtures>See all Foundation team fixtures →</Link></p>}
             </Section>
           )}
 

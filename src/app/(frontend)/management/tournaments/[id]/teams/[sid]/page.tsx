@@ -8,10 +8,11 @@ import { joinUrl, openPlaces, squadCounts, squadLimit, tournamentPlayers } from 
 import type { Team } from '@/payload-types'
 import { CopyText } from '@/components/CopyText'
 import { DownloadCsv } from '@/components/management/DownloadCsv'
-import { NoticeForm } from '@/app/(frontend)/teams/[slug]/TeamForms'
+import { FixtureForm, FixtureTools, NoticeForm } from '@/app/(frontend)/teams/[slug]/TeamForms'
+import { FixtureImport } from '../../../FixtureImport'
 import { addNoCharge, createTeamPage, deleteSquad, invite, joinLinkAction, movePlayers, reinvite, updateSquad, withdrawInvite } from '../../../actions'
 import { loadTournament, relId, whenText } from '../../../data'
-import { TEAM_TABS, tabOf, teamPath, tournamentPath } from '../../../paths'
+import { TEAM_TABS, fixturesPath, tabOf, teamPath, tournamentPath } from '../../../paths'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Tournament team', robots: { index: false } }
@@ -181,6 +182,44 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
           </section>
         )
       })()}
+
+      {tab === 'fixtures' && (
+        <section className="space-y-6" aria-label="Fixtures">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted">Games go on the team page for families and coaches, who can add them to their phone calendars.</p>
+            <Link href={fixturesPath(t.id)} className="text-sm underline" data-all-fixtures>All fixtures for {t.name}</Link>
+          </div>
+          <div className="border border-line p-4">
+            <h2 className="mb-3 font-semibold">Upload fixtures from Excel</h2>
+            <FixtureImport tournament={t.id} squad={s.id} existing={(team?.fixtures ?? []).length} />
+          </div>
+          {team ? (
+            <div className="border border-line p-4">
+              <h2 className="font-semibold">{s.name} fixtures <span className="text-sm font-normal text-muted">· {(team.fixtures ?? []).length}</span></h2>
+              {(team.fixtures ?? []).length ? (
+                <ul className="mt-3 divide-y divide-line text-sm" data-team-fixtures>
+                  {(team.fixtures ?? []).map((f) => (
+                    <li key={f.id} data-fixture={f.opponent} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <span><strong>{formatDate(f.startsAt, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</strong> · vs {f.opponent}{f.round ? <span className="text-muted"> · {f.round}</span> : null}{f.venue ? <span className="text-muted"> · {f.venue}</span> : null}</span>
+                      <FixtureTools slug={team.slug} id={f.id!} result={f.result} />
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="mt-2 text-sm text-muted">No fixtures yet. Families see “Fixtures not yet released”.</p>}
+              <div className="mt-4 border-t border-line pt-4">
+                <h3 className="mb-2 text-sm font-semibold">Add one game</h3>
+                <FixtureForm slug={team.slug} />
+              </div>
+            </div>
+          ) : (
+            <form action={createTeamPage} className="flex flex-wrap items-center justify-between gap-3 border border-line p-4">
+              {hidden}
+              <p className="text-sm text-muted">This team doesn’t have a team page yet. Uploading fixtures makes one, or create it now.</p>
+              <button className={btn}>Create the team page</button>
+            </form>
+          )}
+        </section>
+      )}
 
       {tab === 'page' && (
         <section className="space-y-4" aria-label="Team page">
