@@ -13,3 +13,4 @@ export const tournamentsPath = '/management/tournaments'
 export const tournamentPath = (tid: number | string) => `/management/tournaments/${tid}`
 export const teamPath = (tid: number | string, sid: number | string, tab: TeamTab = 'players') => `/management/tournaments/${tid}/teams/${sid}${tab === 'players' ? '' : `?tab=${tab}`}`
 export const fixturesPath = (tid: number | string) => `/management/tournaments/${tid}/fixtures`
+export const contactPath = (tid: number | string, sid: number | string, iid: number | string) => `/management/tournaments/${tid}/teams/${sid}/contact/${iid}`

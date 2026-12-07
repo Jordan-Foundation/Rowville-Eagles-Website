@@ -57,7 +57,9 @@ export async function sendSms(payload: Payload, o: { to: string | null | undefin
     return { sent: false as const, reason: 'not_configured' }
   }
   try {
-    const r = await sendTwilioSms(to, o.body, o.statusCallback)
+    // Delivery reports come back to /twilio/status (only on the live site; Twilio can't reach localhost)
+    const base = process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')
+    const r = await sendTwilioSms(to, o.body, o.statusCallback ?? (base.startsWith('https://') ? `${base}/twilio/status` : undefined))
     if (r.ok) {
       await logSms(payload, { to, body: o.body, kind: o.kind, status: 'sent', userId: o.userId, sid: r.sid })
       return { sent: true as const, sid: r.sid }

@@ -13,7 +13,8 @@ import { PossibleBadge } from '@/components/fixtures/PossibleBadge'
 import { FixtureImport } from '../../../FixtureImport'
 import { addNoCharge, createTeamPage, deleteSquad, invite, joinLinkAction, movePlayers, reinvite, updateSquad, withdrawInvite } from '../../../actions'
 import { loadTournament, relId, whenText } from '../../../data'
-import { TEAM_TABS, fixturesPath, tabOf, teamPath, tournamentPath } from '../../../paths'
+import { TEAM_TABS, contactPath, fixturesPath, tabOf, teamPath, tournamentPath } from '../../../paths'
+import { inviteIssues } from '@/tournaments/contact'
 
 export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Tournament team', robots: { index: false } }
@@ -78,7 +79,9 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
       {sp.done && <p role="status" className="border border-emerald-500/40 p-3 text-sm">{sp.done}</p>}
       {sp.error && <p role="alert" className="border border-red-500/40 p-3 text-sm text-red-300">{sp.error}</p>}
 
-      {tab === 'players' && (() => {
+      {tab === 'players' && await (async () => {
+        // Emails / texts that didn't get through (bounced, failed, texts off…) → orange warning on the row
+        const issues = await inviteIssues(p, list)
         const expired = list.filter((i) => i.status === 'expired')
         const movable = list.filter((i) => ACTIVE.includes(i.status))
         const others = teams.filter((x) => x.id !== s.id)
@@ -107,8 +110,12 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
                       <td className="px-3 py-2">{i.birthYear ?? ''}</td>
                       <td className="px-3 py-2">{LABEL[i.status] ?? i.status}{i.reminderAt && i.status === 'invited' ? ' · reminded' : ''}{i.paidAt && i.status === 'paid' ? <span className="text-xs text-muted"> · {formatDate(i.paidAt, { day: 'numeric', month: 'short' })}</span> : null}{i.feeNote && <span className="block text-xs text-muted" data-fee-note>{i.feeNote}</span>}</td>
                       <td className="px-3 py-2 text-right">
+                        <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                        {issues.has(i.id) && <Link href={contactPath(t.id, s.id, i.id)} data-comms-warning className="inline-flex items-center gap-1 border border-amber-400/70 bg-amber-400/10 px-1.5 py-0.5 text-xs font-semibold text-amber-200" title={issues.get(i.id)!.map((x) => x.text).join('\n')} aria-label={`${i.playerName}: something didn’t get through. ${issues.get(i.id)!.map((x) => x.text).join('. ')}`}><span aria-hidden>⚠</span> Didn’t get through</Link>}
+                        <Link href={contactPath(t.id, s.id, i.id)} className="text-xs underline" data-contact-link>Contact</Link>
                         {['invited', 'accepted'].includes(i.status) && <form action={withdrawInvite}>{hidden}<input type="hidden" name="invite" value={i.id} /><button className="text-xs underline">Withdraw</button></form>}
                         {i.status === 'expired' && open && <form action={reinvite}>{hidden}<input type="hidden" name="invite" value={i.id} /><button className="text-xs underline" disabled={!room} aria-label={`Re-invite ${i.playerName}`}>Re-invite</button></form>}
+                        </span>
                       </td>
                     </tr>
                   )) : <tr><td colSpan={5} className="px-3 py-3 text-muted">Nobody invited yet. <Link href={teamPath(t.id, s.id, 'invite')} className="underline">Invite players</Link></td></tr>}
