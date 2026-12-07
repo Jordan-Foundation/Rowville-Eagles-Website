@@ -24,6 +24,7 @@ export const Squads: CollectionConfig = {
       { name: 'capacity', type: 'number', min: 1 },
       { name: 'fee', label: 'Fee override (AUD)', type: 'number', min: 0, admin: { description: 'Leave blank to use the round’s fee' } },
     ] },
+    { name: 'girlsOnly', label: 'Girls only', type: 'checkbox', admin: { description: 'Only girls can be placed in this team (girls can still be placed in any other team)' } },
     { name: 'coaches', type: 'relationship', relationTo: 'users', hasMany: true, filterOptions: { roles: { in: ['coach', 'admin', 'committee'] } } },
     { name: 'team', type: 'relationship', relationTo: 'teams', admin: { description: 'The club team / tournament team page players join once the team is finalised' } },
     { name: 'sortOrder', type: 'number', admin: { hidden: true } },

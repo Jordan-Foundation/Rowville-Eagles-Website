@@ -9802,14 +9802,14 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'{player} has been selected — {event}'"
+          "default": "'{player} has been selected \u2014 {event}'"
         },
         "templates_selected_body": {
           "name": "templates_selected_body",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Congratulations {parent} — {player} has been selected for {event} ({ageGroup}).\n\nNext step: complete registration and payment using the button below by {deadline} so we can confirm {player}’s place. Once teams are finalised we’ll email you {player}’s team, coach and all the details.'"
+          "default": "'Congratulations {parent} \u2014 {player} has been selected for {event} ({ageGroup}).\n\nNext step: complete registration and payment using the button below by {deadline} so we can confirm {player}\u2019s place. Once teams are finalised we\u2019ll email you {player}\u2019s team, coach and all the details.'"
         },
         "templates_selected_sms": {
           "name": "templates_selected_sms",
@@ -9823,21 +9823,21 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Congratulations {player} — welcome to {program}!'"
+          "default": "'Congratulations {player} \u2014 welcome to {program}!'"
         },
         "templates_successful_body": {
           "name": "templates_successful_body",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Congratulations {parent} — after trials we’d love {player} to join {program} in the {ageGroup}.\n\nNext steps:\n1. Use the button below by {deadline} to accept the place: tell us your preferred training nights and game day (or that you’re happy with either), then complete registration and payment.\n2. Pick {player}’s shirt number.\n3. Once teams are finalised, we’ll email you {player}’s team, coach, training times and game day.'"
+          "default": "'Congratulations {parent} \u2014 after trials we\u2019d love {player} to join {program} in the {ageGroup}.\n\nNext steps:\n1. Use the button below by {deadline} to accept the place: tell us your preferred training nights and game day (or that you\u2019re happy with either), then complete registration and payment.\n2. Pick {player}\u2019s shirt number.\n3. Once teams are finalised, we\u2019ll email you {player}\u2019s team, coach, training times and game day.'"
         },
         "templates_successful_sms": {
           "name": "templates_successful_sms",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Rowville Eagles: congratulations — {player} has a place for {program}! Complete registration by {deadline}: {link}'"
+          "default": "'Rowville Eagles: congratulations \u2014 {player} has a place for {program}! Complete registration by {deadline}: {link}'"
         },
         "templates_unsuccessful_subject": {
           "name": "templates_unsuccessful_subject",
@@ -9851,7 +9851,7 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Thank you for trialling with Rowville Eagles. We’ve had a great number of players this season, and on this occasion we’re unable to offer {player} a place in a {ageGroup} team. We know this is disappointing, and we really appreciated {player}’s effort.\n\nWe’d love {player} to keep playing and developing with us:\n• Foundation Academy training terms — weekly sessions with our coaches: {siteUrl}/programs?type=academy-term\n• School holiday camps: {siteUrl}/programs?type=holiday-camp\n• 1-on-1 coaching: {siteUrl}/academy/1-on-1\n\nWe’ll keep {player}’s details in case a spot opens up, and you’re welcome to contact us for feedback.'"
+          "default": "'Thank you for trialling with Rowville Eagles. We\u2019ve had a great number of players this season, and on this occasion we\u2019re unable to offer {player} a place in a {ageGroup} team. We know this is disappointing, and we really appreciated {player}\u2019s effort.\n\nWe\u2019d love {player} to keep playing and developing with us:\n\u2022 Foundation Academy training terms \u2014 weekly sessions with our coaches: {siteUrl}/programs?type=academy-term\n\u2022 School holiday camps: {siteUrl}/programs?type=holiday-camp\n\u2022 1-on-1 coaching: {siteUrl}/academy/1-on-1\n\nWe\u2019ll keep {player}\u2019s details in case a spot opens up, and you\u2019re welcome to contact us for feedback.'"
         },
         "templates_unsuccessful_sms": {
           "name": "templates_unsuccessful_sms",
@@ -10053,6 +10053,12 @@
         "fee": {
           "name": "fee",
           "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "girls_only": {
+          "name": "girls_only",
+          "type": "boolean",
           "primaryKey": false,
           "notNull": false
         },
@@ -10845,6 +10851,12 @@
         },
         "payment_due_at": {
           "name": "payment_due_at",
+          "type": "timestamp(3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reminded_at": {
+          "name": "reminded_at",
           "type": "timestamp(3) with time zone",
           "primaryKey": false,
           "notNull": false
@@ -38273,7 +38285,7 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Paid, professionally trained coaches, a real football curriculum and a year-round program — built so every player knows what they’re working on and what comes next.'"
+          "default": "'Paid, professionally trained coaches, a real football curriculum and a year-round program \u2014 built so every player knows what they\u2019re working on and what comes next.'"
         },
         "hero_image_id": {
           "name": "hero_image_id",
@@ -38300,14 +38312,14 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Every session is led by a paid coach who has completed our professional development program. That means qualified, consistent and accountable coaching for your child — every week, all year.'"
+          "default": "'Every session is led by a paid coach who has completed our professional development program. That means qualified, consistent and accountable coaching for your child \u2014 every week, all year.'"
         },
         "coaches_more": {
           "name": "coaches_more",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Before they coach a single session, our coaches complete a 10-week professional development program that teaches them to deliver sessions “the Foundation way”. They learn our lesson sequence, how children learn, how to communicate with and motivate young players, how to break down technique, and how to use constraints to develop it. Just as importantly, they learn who we are — our culture and our values — so every coach is aligned from day one.'"
+          "default": "'Before they coach a single session, our coaches complete a 10-week professional development program that teaches them to deliver sessions \u201cthe Foundation way\u201d. They learn our lesson sequence, how children learn, how to communicate with and motivate young players, how to break down technique, and how to use constraints to develop it. Just as importantly, they learn who we are \u2014 our culture and our values \u2014 so every coach is aligned from day one.'"
         },
         "coaches_image_id": {
           "name": "coaches_image_id",
@@ -38334,14 +38346,14 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Modelled on the Victorian school curriculum, our football curriculum runs from Foundation level (up to age 7) through every age to 13. Each player follows a clear progression, so players and parents always know what they’re working on and what comes next.'"
+          "default": "'Modelled on the Victorian school curriculum, our football curriculum runs from Foundation level (up to age 7) through every age to 13. Each player follows a clear progression, so players and parents always know what they\u2019re working on and what comes next.'"
         },
         "curriculum_more": {
           "name": "curriculum_more",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Each level sets out achievement standards across six strands. Coaches plan sessions against those standards, track progress through the year, and report on it — the same way a good school does.'"
+          "default": "'Each level sets out achievement standards across six strands. Coaches plan sessions against those standards, track progress through the year, and report on it \u2014 the same way a good school does.'"
         },
         "curriculum_image_id": {
           "name": "curriculum_image_id",
@@ -38375,14 +38387,14 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Sessions run for 60 minutes for U5–U7, 75 minutes for U8–U11 and 90 minutes for U12 and up.'"
+          "default": "'Sessions run for 60 minutes for U5\u2013U7, 75 minutes for U8\u2013U11 and 90 minutes for U12 and up.'"
         },
         "sessions_lengths": {
           "name": "sessions_lengths",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'60 minutes for U5–U7 · 75 minutes for U8–U11 · 90 minutes for U12+'"
+          "default": "'60 minutes for U5\u2013U7 \u00b7 75 minutes for U8\u2013U11 \u00b7 90 minutes for U12+'"
         },
         "reports_nav": {
           "name": "reports_nav",
@@ -38403,14 +38415,14 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Once or twice a year, coaches assess each player against the curriculum’s achievement standards in every strand. Reports live on your child’s profile in the player portal, so you can see their progress over time.'"
+          "default": "'Once or twice a year, coaches assess each player against the curriculum\u2019s achievement standards in every strand. Reports live on your child\u2019s profile in the player portal, so you can see their progress over time.'"
         },
         "reports_more": {
           "name": "reports_more",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Each strand is assessed on a five-point scale — Well below, Below, At, Above or Well above the standard for their level — with a short comment from the coach on what’s going well and what to work on next.'"
+          "default": "'Each strand is assessed on a five-point scale \u2014 Well below, Below, At, Above or Well above the standard for their level \u2014 with a short comment from the coach on what\u2019s going well and what to work on next.'"
         },
         "reports_image_id": {
           "name": "reports_image_id",
@@ -38437,14 +38449,14 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Win or lose, after every game our players take two minutes to reflect: three things they did well, three things to work on, and one focus for the next game. It builds the habit every good player has — honest, positive self-review — and their coach reads and replies to every one.'"
+          "default": "'Win or lose, after every game our players take two minutes to reflect: three things they did well, three things to work on, and one focus for the next game. It builds the habit every good player has \u2014 honest, positive self-review \u2014 and their coach reads and replies to every one.'"
         },
         "reflections_more": {
           "name": "reflections_more",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Reflections open three hours after kick-off, from the family account or a private link the player can use on their own device. Each moment is tagged to a skill area, so over a season players (and parents) can see their strengths grow and where to keep working. Before the next game, the player’s focus is right there on their profile. Coaches read every reflection, tap Seen and leave a note, and each week they get a summary of the team’s themes to plan training around. Reflections are private to the family and the club’s coaches.'"
+          "default": "'Reflections open three hours after kick-off, from the family account or a private link the player can use on their own device. Each moment is tagged to a skill area, so over a season players (and parents) can see their strengths grow and where to keep working. Before the next game, the player\u2019s focus is right there on their profile. Coaches read every reflection, tap Seen and leave a note, and each week they get a summary of the team\u2019s themes to plan training around. Reflections are private to the family and the club\u2019s coaches.'"
         },
         "reflections_image_id": {
           "name": "reflections_image_id",
@@ -38471,7 +38483,7 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'We run all four Victorian school terms, so development doesn’t stop when the season does — around 80–100 training sessions a year.'"
+          "default": "'We run all four Victorian school terms, so development doesn\u2019t stop when the season does \u2014 around 80\u2013100 training sessions a year.'"
         },
         "year_more": {
           "name": "year_more",
@@ -38485,7 +38497,7 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'80–100 sessions a year'"
+          "default": "'80\u2013100 sessions a year'"
         },
         "pathways_nav": {
           "name": "pathways_nav",
@@ -38506,14 +38518,14 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Players can be Rowville players in our club teams, Rowville Foundation Academy players, or both. Players from other clubs are welcome in the academy and stay connected to Rowville — and you can join part-way through the season through the academy, even when teams are full.'"
+          "default": "'Players can be Rowville players in our club teams, Rowville Foundation Academy players, or both. Players from other clubs are welcome in the academy and stay connected to Rowville \u2014 and you can join part-way through the season through the academy, even when teams are full.'"
         },
         "pathways_more": {
           "name": "pathways_more",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'The academy and the club share the same curriculum and coaching approach, so moving between them — or doing both — is seamless.'"
+          "default": "'The academy and the club share the same curriculum and coaching approach, so moving between them \u2014 or doing both \u2014 is seamless.'"
         },
         "pathways_image_id": {
           "name": "pathways_image_id",
@@ -38540,14 +38552,14 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Every Friday night is for families: a fun-only game, a free dinner, music and dessert. It’s our way of bringing back the community and culture we feel football has lost.'"
+          "default": "'Every Friday night is for families: a fun-only game, a free dinner, music and dessert. It\u2019s our way of bringing back the community and culture we feel football has lost.'"
         },
         "community_more": {
           "name": "community_more",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Dinner is usually pizza. There’s nothing to book — just rock up. We only ask that a parent or carer stays to supervise their child.'"
+          "default": "'Dinner is usually pizza. There\u2019s nothing to book \u2014 just rock up. We only ask that a parent or carer stays to supervise their child.'"
         },
         "community_when": {
           "name": "community_when",
@@ -39263,7 +39275,7 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Thanks for calling Foundation Academy. We can’t take your call right now. Please leave your name, your child’s name and a message after the tone, and we’ll call you back as soon as we can.'"
+          "default": "'Thanks for calling Foundation Academy. We can\u2019t take your call right now. Please leave your name, your child\u2019s name and a message after the tone, and we\u2019ll call you back as soon as we can.'"
         },
         "google_review_url": {
           "name": "google_review_url",
@@ -39570,7 +39582,7 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Level up your game — skills, challenges, badges and coach feedback.'"
+          "default": "'Level up your game \u2014 skills, challenges, badges and coach feedback.'"
         },
         "plans_standard_monthly": {
           "name": "plans_standard_monthly",
@@ -40358,7 +40370,7 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Hi {{parent_first_name}},\n\n**Foundation Football is now Rowville Foundation Academy (RFA).** Same coaches, same sessions and the same people – with a new name, a new website and a new player portal. We''ve already set everything up for {{player_names}}, so there''s nothing to fill in.\n\n[[Open my account|{{activation_link}}]]\n\nTap the button, choose a password, and you''re in. This link is just for you and works for 14 days.\n\n**Book a 1-on-1 in under a minute**\nChoose your coach, pick a time that suits and pay by card – a single session or a full term. You''ll get a confirmation straight away and a reminder before every session.\n\n[[Book a 1-on-1|{{book_link}}]]\n\n**When 1-on-1s run:** {{one_on_one_hours}}\n\n**Everything else for RFA players, in one place**\n- **Academy terms** – register for training nights and see your schedule for the term\n- **Holiday camps** – book a single day or the whole camp\n- **Progress from your coach** – player reports and development updates\n- **Easy changes** – cancel 24 hours or more before a session and get it back as a session credit\n- **Instant updates** – a notification if a session is moved or cancelled\n- **One login for the whole family** – all your kids in the one account\n\nPlaying for the Rowville Eagles too? Your team page, fixtures and notices are in the same login.\n\n{{player_numbers_list}}\n\n**Add it to your phone as an app (30 seconds)**\n\n*iPhone*\n1. Open the link above in **Safari**\n2. Tap the **Share** button (the square with the arrow)\n3. Scroll down and tap **Add to Home Screen**, then **Add**\n4. Open the new icon on your home screen and tap **Allow** when it asks about notifications\n\n*Android*\n1. Open the link above in **Chrome**\n2. Tap the **⋮** menu (top right)\n3. Tap **Install app** or **Add to Home screen**\n4. Open the app and tap **Allow** for notifications\n\nOn iPhone, notifications only work once it''s on your home screen, so it''s worth the 30 seconds.\n\nQuestions? Just reply to this email or call/text us on {{club_phone}}.\n\nSee you at training,\nJordan, Lachlan and the Rowville Foundation Academy team'"
+          "default": "'Hi {{parent_first_name}},\n\n**Foundation Football is now Rowville Foundation Academy (RFA).** Same coaches, same sessions and the same people \u2013 with a new name, a new website and a new player portal. We''ve already set everything up for {{player_names}}, so there''s nothing to fill in.\n\n[[Open my account|{{activation_link}}]]\n\nTap the button, choose a password, and you''re in. This link is just for you and works for 14 days.\n\n**Book a 1-on-1 in under a minute**\nChoose your coach, pick a time that suits and pay by card \u2013 a single session or a full term. You''ll get a confirmation straight away and a reminder before every session.\n\n[[Book a 1-on-1|{{book_link}}]]\n\n**When 1-on-1s run:** {{one_on_one_hours}}\n\n**Everything else for RFA players, in one place**\n- **Academy terms** \u2013 register for training nights and see your schedule for the term\n- **Holiday camps** \u2013 book a single day or the whole camp\n- **Progress from your coach** \u2013 player reports and development updates\n- **Easy changes** \u2013 cancel 24 hours or more before a session and get it back as a session credit\n- **Instant updates** \u2013 a notification if a session is moved or cancelled\n- **One login for the whole family** \u2013 all your kids in the one account\n\nPlaying for the Rowville Eagles too? Your team page, fixtures and notices are in the same login.\n\n{{player_numbers_list}}\n\n**Add it to your phone as an app (30 seconds)**\n\n*iPhone*\n1. Open the link above in **Safari**\n2. Tap the **Share** button (the square with the arrow)\n3. Scroll down and tap **Add to Home Screen**, then **Add**\n4. Open the new icon on your home screen and tap **Allow** when it asks about notifications\n\n*Android*\n1. Open the link above in **Chrome**\n2. Tap the **\u22ee** menu (top right)\n3. Tap **Install app** or **Add to Home screen**\n4. Open the app and tap **Allow** for notifications\n\nOn iPhone, notifications only work once it''s on your home screen, so it''s worth the 30 seconds.\n\nQuestions? Just reply to this email or call/text us on {{club_phone}}.\n\nSee you at training,\nJordan, Lachlan and the Rowville Foundation Academy team'"
         },
         "launch_sms": {
           "name": "launch_sms",
@@ -40379,7 +40391,7 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Hi {{parent_first_name}},\n\n{{#not_activated}}**You haven''t opened your account yet** – it takes a minute and everything is already set up.\n\n[[Open my account|{{activation_link}}]]\n\n{{/not_activated}}Now that the Rowville Foundation Academy portal is up and running, all 1-on-1 sessions are booked and paid for in the app from here on.\n\n**How to book**\n1. Open the app and tap **Book a 1-on-1**\n2. Choose your coach\n3. Pick a single session or a full term\n4. Choose a time that suits\n5. Pay securely by card – you''ll get a confirmation straight away and a reminder before each session\n\n**When sessions run**\n{{one_on_one_hours}}\n\nPopular times go quickly, so it''s worth booking early – especially for a full term.\n\n[[Book a 1-on-1|{{book_link}}]]\n\nAny 1-on-1s you''ve already arranged with your coach go ahead as planned. Need to cancel? Do it 24 hours or more before the session and you''ll get it back as a session credit or refund – cancellations inside 24 hours can''t be refunded.\n\nAny questions, reply here or call/text {{club_phone}}.\n\nCheers,\nJordan, Lachlan and the Rowville Foundation Academy team'"
+          "default": "'Hi {{parent_first_name}},\n\n{{#not_activated}}**You haven''t opened your account yet** \u2013 it takes a minute and everything is already set up.\n\n[[Open my account|{{activation_link}}]]\n\n{{/not_activated}}Now that the Rowville Foundation Academy portal is up and running, all 1-on-1 sessions are booked and paid for in the app from here on.\n\n**How to book**\n1. Open the app and tap **Book a 1-on-1**\n2. Choose your coach\n3. Pick a single session or a full term\n4. Choose a time that suits\n5. Pay securely by card \u2013 you''ll get a confirmation straight away and a reminder before each session\n\n**When sessions run**\n{{one_on_one_hours}}\n\nPopular times go quickly, so it''s worth booking early \u2013 especially for a full term.\n\n[[Book a 1-on-1|{{book_link}}]]\n\nAny 1-on-1s you''ve already arranged with your coach go ahead as planned. Need to cancel? Do it 24 hours or more before the session and you''ll get it back as a session credit or refund \u2013 cancellations inside 24 hours can''t be refunded.\n\nAny questions, reply here or call/text {{club_phone}}.\n\nCheers,\nJordan, Lachlan and the Rowville Foundation Academy team'"
         },
         "reminder_enabled": {
           "name": "reminder_enabled",
@@ -40657,7 +40669,7 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'We’ve attached our program booklet — it explains how the season, training and our player pathway work. Have a read before you complete registration.'"
+          "default": "'We\u2019ve attached our program booklet \u2014 it explains how the season, training and our player pathway work. Have a read before you complete registration.'"
         },
         "templates_attended_subject": {
           "name": "templates_attended_subject",
@@ -40671,7 +40683,7 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Hi {{parent_first_name}},\n\nThanks for bringing {{player_names}} along to the {{group_name}} Rowville Eagles trials. It was great to see everyone out there giving it their best.\n\n**What happens next**\n1. All of our coaches meet to talk through every player who trialled and decide on squads.\n2. Every family will hear from us on **{{decision_date}}** with the outcome.\n3. If {{player_names}} is offered a spot, that email will include a link to accept and pay registration in the portal. Once teams are finalised, you’ll get an email introducing your coach.\n\nAll families hear back on the same day, so please don’t worry if you don’t hear from us before then.\n\nAny questions in the meantime, just reply to this email or call/text {{club_phone}}.\n\nThanks again,\nJordan, Lachlan and the Foundation Football team'"
+          "default": "'Hi {{parent_first_name}},\n\nThanks for bringing {{player_names}} along to the {{group_name}} Rowville Eagles trials. It was great to see everyone out there giving it their best.\n\n**What happens next**\n1. All of our coaches meet to talk through every player who trialled and decide on squads.\n2. Every family will hear from us on **{{decision_date}}** with the outcome.\n3. If {{player_names}} is offered a spot, that email will include a link to accept and pay registration in the portal. Once teams are finalised, you\u2019ll get an email introducing your coach.\n\nAll families hear back on the same day, so please don\u2019t worry if you don\u2019t hear from us before then.\n\nAny questions in the meantime, just reply to this email or call/text {{club_phone}}.\n\nThanks again,\nJordan, Lachlan and the Foundation Football team'"
         },
         "templates_missed_subject": {
           "name": "templates_missed_subject",
@@ -40685,7 +40697,7 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Hi {{parent_first_name}},\n\nWe noticed {{player_names}} wasn’t able to make it to the {{group_name}} Rowville Eagles trials. No problem at all — we’d just like to know if you’re still interested in joining.\n\n{{buttons}}\n\nIf something came up or you have any questions, just reply to this email or call/text {{club_phone}}.\n\nHope to see you soon,\nJordan, Lachlan and the Foundation Football team'"
+          "default": "'Hi {{parent_first_name}},\n\nWe noticed {{player_names}} wasn\u2019t able to make it to the {{group_name}} Rowville Eagles trials. No problem at all \u2014 we\u2019d just like to know if you\u2019re still interested in joining.\n\n{{buttons}}\n\nIf something came up or you have any questions, just reply to this email or call/text {{club_phone}}.\n\nHope to see you soon,\nJordan, Lachlan and the Foundation Football team'"
         },
         "templates_missed_reminder_subject": {
           "name": "templates_missed_reminder_subject",
@@ -40699,7 +40711,7 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Just checking in — we’d love to know if {{player_names}} is still keen to join the Rowville Eagles.'"
+          "default": "'Just checking in \u2014 we\u2019d love to know if {{player_names}} is still keen to join the Rowville Eagles.'"
         },
         "updated_at": {
           "name": "updated_at",
@@ -40773,42 +40785,42 @@
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Good news about {player}’s registration'"
+          "default": "'Good news about {player}\u2019s registration'"
         },
         "full_body": {
           "name": "full_body",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Hi {parent},\n\nThank you for reaching out. We’re pleased to let you know the club will cover {player}’s registration in full — there’s nothing to pay.\n\n{player} is all set for the season. We’ll be in touch soon with shirt numbers, team details and your coach.\n\nThis stays between you and the club’s directors. If you have any questions, just reply to this email.'"
+          "default": "'Hi {parent},\n\nThank you for reaching out. We\u2019re pleased to let you know the club will cover {player}\u2019s registration in full \u2014 there\u2019s nothing to pay.\n\n{player} is all set for the season. We\u2019ll be in touch soon with shirt numbers, team details and your coach.\n\nThis stays between you and the club\u2019s directors. If you have any questions, just reply to this email.'"
         },
         "partial_subject": {
           "name": "partial_subject",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'About {player}’s registration'"
+          "default": "'About {player}\u2019s registration'"
         },
         "partial_body": {
           "name": "partial_body",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Hi {parent},\n\nThank you for reaching out. The club will cover {covered} of {player}’s registration, leaving {remaining} to pay.\n\nYou can pay the rest in one go, or spread it into smaller automatic payments with a payment plan — both are on the registration page.\n\nThis stays between you and the club’s directors. If you have any questions, just reply to this email.'"
+          "default": "'Hi {parent},\n\nThank you for reaching out. The club will cover {covered} of {player}\u2019s registration, leaving {remaining} to pay.\n\nYou can pay the rest in one go, or spread it into smaller automatic payments with a payment plan \u2014 both are on the registration page.\n\nThis stays between you and the club\u2019s directors. If you have any questions, just reply to this email.'"
         },
         "declined_subject": {
           "name": "declined_subject",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'About {player}’s registration'"
+          "default": "'About {player}\u2019s registration'"
         },
         "declined_body": {
           "name": "declined_body",
           "type": "varchar",
           "primaryKey": false,
           "notNull": false,
-          "default": "'Hi {parent},\n\nThank you for reaching out, and for telling us a little about your situation. We’re not able to offer a scholarship this time, and we’re sorry we can’t do more.\n\nIf it would help, you can spread the registration into smaller automatic payments with a payment plan — the option is on the registration page.\n\nThis stays between you and the club’s directors. If you have any questions, just reply to this email.'"
+          "default": "'Hi {parent},\n\nThank you for reaching out, and for telling us a little about your situation. We\u2019re not able to offer a scholarship this time, and we\u2019re sorry we can\u2019t do more.\n\nIf it would help, you can spread the registration into smaller automatic payments with a payment plan \u2014 the option is on the registration page.\n\nThis stays between you and the club\u2019s directors. If you have any questions, just reply to this email.'"
         },
         "updated_at": {
           "name": "updated_at",
@@ -41559,7 +41571,7 @@
       "schema": "public",
       "values": [
         "Playing at another club",
-        "Trial times didn’t suit",
+        "Trial times didn\u2019t suit",
         "Too far away",
         "Cost",
         "Changed our mind about football",

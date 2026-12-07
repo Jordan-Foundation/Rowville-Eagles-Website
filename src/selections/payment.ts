@@ -57,7 +57,7 @@ async function context(payload: Payload, e: SelectionEntry) {
   return { round, program, squad, brand, event }
 }
 
-export async function sendPaymentReminder(payload: Payload, e: SelectionEntry, daysBefore: number | 'now') {
+export async function sendPaymentReminder(payload: Payload, e: SelectionEntry, daysBefore: number | 'now', o: { sms?: boolean } = {}) {
   const { round, program, squad, brand, event } = await context(payload, e)
   const fee = feeFor(round, squad, program)
   const due = e.paymentDueAt ? formatDate(e.paymentDueAt, { weekday: 'long', day: 'numeric', month: 'long' }) : 'soon'
@@ -78,7 +78,7 @@ export async function sendPaymentReminder(payload: Payload, e: SelectionEntry, d
   ])
   const user = e.account ? ((await payload.findByID({ collection: 'users', id: rel(e.account)!, depth: 0, overrideAccess: true, disableErrors: true })) as User | null) : null
   await sendEmail(payload, { to: e.contact.email, subject: `Reminder: complete ${e.player.firstName}’s registration — ${event}`, html, sender: brand, userId: user?.id })
-  await sendSms(payload, {
+  if (o.sms !== false) await sendSms(payload, {
     to: e.contact.phone,
     kind: 'service',
     optedOut: user?.smsOptOut,
@@ -87,6 +87,45 @@ export async function sendPaymentReminder(payload: Payload, e: SelectionEntry, d
   if (daysBefore !== 'now') {
     await payload.update({ collection: 'selection-entries', id: e.id, overrideAccess: true, context: { skipOffer: true }, data: { remindersSent: [...(e.remindersSent ?? []), daysBefore] } })
   }
+}
+
+// ── Reminders sent by Management (Selected board) ──────────────────────────────
+
+/** A family gets at most one reminder from the button in this many hours (two clicks, or two people, never double up). */
+export const REMIND_GAP_HOURS = 20
+
+/** Pure: can Management send this player a payment reminder now? Offer sent, not paid, not held for review, not reminded lately. */
+export function canRemind(e: Pick<SelectionEntry, 'status' | 'outcomeQueued' | 'heldForReview' | 'remindedAt'>, now = new Date()) {
+  if (!awaitingPayment(e) || e.outcomeQueued || e.heldForReview) return false
+  return !e.remindedAt || now.getTime() - new Date(e.remindedAt).getTime() >= REMIND_GAP_HOURS * 3_600_000
+}
+
+/**
+ * Send payment reminders now (email, plus a text outside quiet hours). Each player is claimed first, so a second
+ * click or a second person can't send the same reminder twice. Returns how many went and how many were skipped.
+ */
+export async function remindUnpaid(payload: Payload, ids: number[], o: { by: User; now?: Date }) {
+  const now = o.now ?? new Date()
+  const { isQuiet } = await import('../staff-feed/rules')
+  const hour = Number(new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Melbourne', hour: '2-digit', hourCycle: 'h23' }).format(now))
+  const sms = !isQuiet(hour)
+  const { docs } = ids.length ? await payload.find({ collection: 'selection-entries', where: { id: { in: ids } }, limit: ids.length, depth: 1, overrideAccess: true, showHiddenFields: true, pagination: false }) : { docs: [] }
+  const cutoff = new Date(now.getTime() - REMIND_GAP_HOURS * 3_600_000).toISOString()
+  const { audit } = await import('./v2')
+  let sent = 0
+  for (const e of docs) {
+    if (!canRemind(e, now)) continue
+    const claimed = await payload.update({ collection: 'selection-entries', where: { id: { equals: e.id }, or: [{ remindedAt: { exists: false } }, { remindedAt: { less_than: cutoff } }] }, data: { remindedAt: now.toISOString() }, overrideAccess: true, context: { skipOffer: true } })
+    if (!claimed.docs.length) continue
+    try {
+      await sendPaymentReminder(payload, e, 'now', { sms })
+      sent++
+      await audit(payload, { round: rel(e.round as number | { id: number }), entry: e.id, squad: rel(e.squad as number | { id: number } | null), action: 'reminder', summary: `Payment reminder sent to ${e.player.firstName} ${e.player.lastName}’s family${sms ? ' (email + text)' : ' (email; text skipped in quiet hours)'}`, by: o.by.id })
+    } catch (err) {
+      payload.logger.error({ err, msg: `Payment reminder for ${e.reference} failed` })
+    }
+  }
+  return { sent, skipped: ids.length - sent, sms }
 }
 
 /** Daily: reminders for players who haven't paid yet. */

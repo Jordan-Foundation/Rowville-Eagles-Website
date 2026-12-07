@@ -165,6 +165,7 @@ export const SelectionEntries: CollectionConfig = {
         { type: 'row', fields: [
           { name: 'paymentDueAt', label: 'Pay by', type: 'date', admin: { date: { pickerAppearance: 'dayAndTime' }, description: 'Set when the outcome is sent; Management can extend it' } },
           { name: 'remindersSent', label: 'Reminders sent (days before)', type: 'number', hasMany: true, admin: { readOnly: true } },
+          { name: 'remindedAt', label: 'Last reminder sent from Management', type: 'date', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
           { name: 'paidAt', type: 'date', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
           { name: 'releasedAt', type: 'date', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
         ] },
