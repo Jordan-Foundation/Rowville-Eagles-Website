@@ -3593,6 +3593,10 @@ export interface TournamentSquad {
    */
   joinOpen?: boolean | null;
   joinToken?: string | null;
+  /**
+   * Deleted by Management (kept only for its old declined / withdrawn invites)
+   */
+  removedAt?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -3615,6 +3619,10 @@ export interface TournamentInvite {
   reminderAt?: string | null;
   paidAt?: string | null;
   invoice?: (number | null) | Invoice;
+  /**
+   * e.g. no extra charge because the player is already confirmed in another team
+   */
+  feeNote?: string | null;
   invitedBy?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
@@ -6754,6 +6762,7 @@ export interface TournamentSquadsSelect<T extends boolean = true> {
   team?: T;
   joinOpen?: T;
   joinToken?: T;
+  removedAt?: T;
   updatedAt?: T;
   createdAt?: T;
 }
@@ -6775,6 +6784,7 @@ export interface TournamentInvitesSelect<T extends boolean = true> {
   reminderAt?: T;
   paidAt?: T;
   invoice?: T;
+  feeNote?: T;
   invitedBy?: T;
   updatedAt?: T;
   createdAt?: T;

@@ -98,7 +98,7 @@ export async function rfaPaid(p: Payload): Promise<PaidRow[]> {
       key: `inv${i.id}`, kind: 'rfa', player: i.playerName ?? (kid ? `${kid.firstName} ${kid.lastName}` : ''), born: by, ageGroup: by ? groupLabel(by) : '',
       what: t?.name ?? '', team: s?.name ?? '', season: Number((t?.startDate ?? '').slice(0, 4)) || null,
       ...fam(typeof i.account === 'object' ? (i.account as User) : null), paidAt: i.paidAt ?? i.respondedAt ?? null,
-      amount: t?.fee ?? 0, how: t?.fee ? (i.invoice ? 'Card (invoice)' : 'Paid') : 'No fee — confirmed',
+      amount: i.feeNote ? 0 : (t?.fee ?? 0), how: i.feeNote ? 'No extra charge (in another team)' : t?.fee ? (i.invoice ? 'Card (invoice)' : 'Paid') : 'No fee — confirmed',
     })
   }
   // Older tournament entries (selection rounds for a tournament program)

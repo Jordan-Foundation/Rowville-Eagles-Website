@@ -10,7 +10,7 @@ export async function loadTournament(p: Payload, id: number) {
   const t = (await p.findByID({ collection: 'rfa-tournaments', id, depth: 0, overrideAccess: true, disableErrors: true })) as RfaTournament | null
   if (!t) return null
   const [{ docs: teams }, { docs: invites }] = await Promise.all([
-    p.find({ ...q, collection: 'tournament-squads', where: { tournament: { equals: t.id } }, sort: 'name', limit: 100 }),
+    p.find({ ...q, collection: 'tournament-squads', where: { tournament: { equals: t.id }, removedAt: { exists: false } }, sort: 'name', limit: 100 }),
     p.find({ ...q, collection: 'tournament-invites', where: { tournament: { equals: t.id } }, sort: 'playerName', limit: 5000 }),
   ])
   const inTeam = (s: Pick<TournamentSquad, 'id'>) => (invites as TournamentInvite[]).filter((i) => relId(i.squad) === s.id)
