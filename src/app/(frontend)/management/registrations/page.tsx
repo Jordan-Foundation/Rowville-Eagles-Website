@@ -40,7 +40,7 @@ export default async function PaidRegistrationsPage({ searchParams }: { searchPa
         <input type="hidden" name="tab" value={tab} />
         <label className="grid gap-1 text-xs text-muted">Season<select name="season" defaultValue={season ?? 'all'} className={input}><option value="all">All seasons</option>{seasons.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
         <label className="grid gap-1 text-xs text-muted">{tab === 'rfa' ? 'Tournament' : 'Registration'}<select name="what" defaultValue={sp.what ?? ''} className={input}><option value="">All</option>{whats.map((w) => <option key={w} value={w}>{w}</option>)}</select></label>
-        <label className="grid gap-1 text-xs text-muted">{tab === 'rfa' ? 'Squad' : 'Team'}<select name="team" defaultValue={sp.team ?? ''} className={input}><option value="">All</option>{teams.map((t) => <option key={t} value={t}>{t}</option>)}</select></label>
+        <label className="grid gap-1 text-xs text-muted">Team<select name="team" defaultValue={sp.team ?? ''} className={input}><option value="">All</option>{teams.map((t) => <option key={t} value={t}>{t}</option>)}</select></label>
         <label className="grid gap-1 text-xs text-muted">Search<input name="q" defaultValue={sp.q ?? ''} placeholder="Player, parent or email" className={input} /></label>
         <button className="min-h-10 border border-line px-4 text-xs font-semibold uppercase tracking-[0.12em]">Filter</button>
         <a href={`/management/registrations/export${qs({})}`} className="ml-auto min-h-10 bg-white px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.12em] text-black" data-export>Download (CSV)</a>
@@ -48,7 +48,7 @@ export default async function PaidRegistrationsPage({ searchParams }: { searchPa
       <p className="text-sm" data-paid-summary><strong>{rows.length}</strong> paid {rows.length === 1 ? 'player' : 'players'}{total ? ` · ${formatAUD(total)}` : ''}</p>
       <div className="overflow-x-auto border border-line">
         <table className="w-full min-w-[900px] text-left text-sm">
-          <thead className="text-xs text-muted"><tr>{['Player', 'Age group', tab === 'rfa' ? 'Tournament' : 'Registration', tab === 'rfa' ? 'Squad' : 'Team', 'Parent', 'Paid', 'Amount', 'How'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+          <thead className="text-xs text-muted"><tr>{['Player', 'Age group', tab === 'rfa' ? 'Tournament' : 'Registration', 'Team', 'Parent', 'Paid', 'Amount', 'How'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-line">
             {rows.map((r) => (
               <tr key={r.key} data-paid={r.player} className="align-top">

@@ -102,7 +102,7 @@ export async function coachAttention(p: Payload, user: User, coach: AcademyCoach
 export type ManagementCounts = Record<'bookings' | 'payments' | 'cover' | 'availability' | 'terms' | 'selections' | 'messages' | 'store' | 'foundation' | 'consent' | 'reports' | 'dates' | 'promotions' | 'camps' | 'yearly' | 'announcements' | 'invoices' | 'referrals' | 'reflections' | 'coaches' | 'tournaments' | 'summaries', number>
 
 /** Selection interest still waiting for a decision, for one kind of round (Rowville Eagles trials or tournament teams). */
-async function undecided(p: Payload, kind: 'rowville' | 'tournament') {
+export async function undecidedInterest(p: Payload, kind: 'rowville' | 'tournament') {
   const { docs: rounds } = await p.find({ pagination: false, collection: 'selection-rounds', where: { status: { in: ['open', 'selecting'] }, kind: { equals: kind } }, limit: 50, depth: 0, ...q, select: { title: true } })
   if (!rounds.length) return 0
   // Trialists with no outcome marked yet, plus outcomes marked but not sent yet
@@ -151,7 +151,7 @@ export async function managementAttention(p: Payload, user: User): Promise<Manag
       return waiting.totalDocs + noCoach
     }),
     // Expressions of interest still waiting for a decision: Rowville Eagles trials (tournaments are counted below)
-    safe(() => undecided(p, 'rowville')),
+    safe(() => undecidedInterest(p, 'rowville')),
     safe(() => unreadCount(p, { user, side: 'management' })),
     safe(async () => (await p.count({ collection: 'orders', where: { status: { equals: 'paid' } }, ...q })).totalDocs),
     // Foundation+: videos waiting, past-due players, next month's challenge not ready
@@ -179,7 +179,7 @@ export async function managementAttention(p: Payload, user: User): Promise<Manag
   const reflections = await safe(async () => (await p.count({ collection: 'welfare-flags', where: { status: { equals: 'open' } }, ...q })).totalDocs)
   // Coaches whose WWCC is waiting to be checked
   const coaches = await safe(async () => (await p.count({ collection: 'users', where: { roles: { contains: 'coach' }, 'wwcc.submittedAt': { exists: true }, 'wwcc.checkedAt': { exists: false } }, ...q })).totalDocs)
-  const tournaments = await safe(() => undecided(p, 'tournament'))
+  const tournaments = await safe(() => undecidedInterest(p, 'tournament'))
   // Session summaries more than 48 hours late
   const summaries = await safe(async () => (await import('../academy/summaries/service')).overdueSummaries(p))
   return { bookings, payments, cover, availability, terms, selections, messages, store, foundation, consent, reports, dates, promotions, camps, yearly, announcements, invoices, referrals, reflections, coaches, tournaments, summaries }

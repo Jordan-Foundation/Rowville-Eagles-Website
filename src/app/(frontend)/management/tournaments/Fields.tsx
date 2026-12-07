@@ -14,7 +14,7 @@ export function TournamentFields({ t }: { t?: RfaTournament }) {
       <label className="grid gap-1 text-xs text-muted">End date (optional)<input name="endDate" type="date" defaultValue={d(t?.endDate)} className={input} /></label>
       <label className="grid gap-1 text-xs text-muted">Venue<input name="venue" defaultValue={t?.venue ?? ''} className={input} /></label>
       <label className="grid gap-1 text-xs text-muted">Age group(s)<input name="ageGroups" defaultValue={t?.ageGroups ?? ''} placeholder="U10, U11" className={input} /></label>
-      <label className="grid gap-1 text-xs text-muted">Squad size limit<input name="squadSize" type="number" min={1} max={40} defaultValue={t?.squadSize ?? 10} className={input} /></label>
+      <label className="grid gap-1 text-xs text-muted">Team size limit<input name="squadSize" type="number" min={1} max={40} defaultValue={t?.squadSize ?? 10} className={input} /></label>
       <label className="grid gap-1 text-xs text-muted">Fee per player (AUD, optional)<input name="fee" type="number" min={0} step="0.01" defaultValue={t?.fee ?? ''} className={input} /></label>
       <label className="grid gap-1 text-xs text-muted">RSVP deadline<input name="rsvpDate" type="date" required defaultValue={d(t?.rsvpDeadline)} className={input} /></label>
       <label className="grid gap-1 text-xs text-muted">at<input name="rsvpTime" type="time" defaultValue={t?.rsvpDeadline ? hm(t.rsvpDeadline) : '20:00'} className={input} /></label>
