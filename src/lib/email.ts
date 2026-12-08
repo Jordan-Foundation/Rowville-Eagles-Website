@@ -80,6 +80,14 @@ async function logEmail(payload: Payload, opts: SendOptions, status: 'sent' | 'f
  * written to ./.outbox as an HTML file so it can be previewed, and nothing is sent.
  */
 export async function sendEmail(payload: Payload, opts: SendOptions): Promise<boolean> {
+  // Safety net: no automatic emails between 9pm and 7am Melbourne (scheduled jobs should have waited)
+  const { blockedOvernight } = await import('./cron-context')
+  const blocked = blockedOvernight()
+  if (blocked) {
+    payload.logger.error(`[email held back] ${blocked} tried to email ${opts.to} during quiet hours: ${opts.subject}`)
+    await logEmail(payload, opts, 'failed', 'Not sent: automatic message during quiet hours (9pm–7am)')
+    return false
+  }
   if (opts.push && opts.userId) {
     const { notifyUser } = await import('./app-install') // lazy: avoids an import cycle
     await notifyUser(payload, opts.userId, opts.push.type, { title: opts.subject, body: opts.push.body.slice(0, 180), url: opts.push.url, tag: opts.push.tag }).catch(() => 0)

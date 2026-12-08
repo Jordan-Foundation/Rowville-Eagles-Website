@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs'
 import { describe, expect, it } from 'vitest'
 import { cronJobs, isQuietHour, melbourneHour, RUN_OVERNIGHT, waitsForMorning } from '@/lib/cron-jobs'
+import { blockedOvernight, cronContext } from '@/lib/cron-context'
 
 const vercel = JSON.parse(readFileSync('vercel.json', 'utf8')) as { crons: { path: string; schedule: string }[] }
 // A UTC "m h * * *" schedule → the Melbourne time it fires on a given day
@@ -42,5 +43,16 @@ describe('Sending hours (Melbourne)', () => {
   it('every overnight job exists (no typos), and the hourly group runs at 7:07am to catch up', () => {
     for (const name of RUN_OVERNIGHT) expect(Object.keys(cronJobs.messages)).toContain(name)
     expect(vercel.crons.find((c) => c.path === '/cron/messages')!.schedule).toBe('7 * * * *')
+  })
+
+  it('safety net: an automatic email or text from a scheduled job overnight is held back; ones people send are not', () => {
+    const night = new Date('2026-12-08T19:07:00Z') // 6:07am
+    const day = new Date('2026-12-08T21:07:00Z') // 8:07am
+    expect(blockedOvernight()).toBe(null) // not in a scheduled job (someone pressed a button)
+    expect(cronContext.run({ group: 'daily', name: 'invoiceReminders', now: night }, blockedOvernight)).toBe('daily/invoiceReminders')
+    expect(cronContext.run({ group: 'daily', name: 'invoiceReminders', now: day }, blockedOvernight)).toBe(null)
+    expect(cronContext.run({ group: 'messages', name: 'tournamentInvites', now: night }, blockedOvernight)).toBe('messages/tournamentInvites')
+    expect(cronContext.run({ group: 'messages', name: 'staffAlerts', now: night }, blockedOvernight)).toBe(null)
+    expect(cronContext.run({ group: 'frequent', name: 'coachWrapUps', now: night }, blockedOvernight)).toBe(null)
   })
 })

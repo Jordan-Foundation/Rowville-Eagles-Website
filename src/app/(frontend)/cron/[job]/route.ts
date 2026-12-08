@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'crypto'
 import { payload } from '@/lib/payload'
 import { cronJobs, waitsForMorning } from '@/lib/cron-jobs'
+import { cronContext } from '@/lib/cron-context'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -40,7 +41,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ job: str
       continue
     }
     try {
-      results[name] = await run(p)
+      results[name] = await cronContext.run({ group: job, name, now }, () => run(p))
     } catch (e) {
       p.logger.error({ err: e, msg: `cron ${job}/${name} failed` })
       results[name] = { error: e instanceof Error ? e.message : String(e) }

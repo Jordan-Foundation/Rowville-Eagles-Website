@@ -48,6 +48,14 @@ export async function logSms(payload: Payload, o: { to: string; body: string; ki
 export async function sendSms(payload: Payload, o: { to: string | null | undefined; body: string; kind: SmsKind; optedOut?: boolean | null; userId?: number | null; statusCallback?: string }) {
   const to = toE164(o.to)
   if (!to) return { sent: false as const, reason: 'no_mobile' }
+  // Safety net: no automatic texts between 9pm and 7am Melbourne (scheduled jobs should have waited)
+  const { blockedOvernight } = await import('./cron-context')
+  const blocked = blockedOvernight()
+  if (blocked) {
+    payload.logger.error(`[sms held back] ${blocked} tried to text ${to} during quiet hours`)
+    await logSms(payload, { to, body: o.body, kind: o.kind, status: 'failed', userId: o.userId, error: 'Not sent: automatic message during quiet hours (9pm–7am)' })
+    return { sent: false as const, reason: 'quiet_hours' }
+  }
   if (o.optedOut) {
     await logSms(payload, { to, body: o.body, kind: o.kind, status: 'skipped-opted-out', userId: o.userId })
     return { sent: false as const, reason: 'opted_out' }
