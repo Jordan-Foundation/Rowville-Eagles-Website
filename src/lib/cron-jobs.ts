@@ -25,11 +25,27 @@ import { sweepGroups } from '../academy/group-decisions'
 type Job = (payload: Payload) => Promise<Record<string, unknown>>
 
 /**
+ * Sending hours: families get nothing automatic between 9pm and 7am Melbourne time.
+ * - The daily group runs at 21:07 UTC = 8:07am in summer (AEDT) / 7:07am in winter (AEST) — see vercel.json.
+ * - The hourly group's jobs wait overnight and catch up at 7:07am (they're sweeps, so nothing is lost and
+ *   reminders are worded at the time they go). Only these, which never message families, run around the clock.
+ * - The 5-minute group only messages staff and coaches (trial alerts, session wrap-ups); cleanup sends nothing.
+ * Messages a person sends from a page (e.g. Management inviting players at 10pm) still go straight away.
+ */
+export const QUIET_FROM = 21
+export const QUIET_TO = 7
+export const RUN_OVERNIGHT = new Set(['sessionLengths', 'financeGmail', 'staffAlerts', 'reflectionWelfare', 'financeReport'])
+export const melbourneHour = (at: Date) => Number(new Intl.DateTimeFormat('en-AU', { timeZone: 'Australia/Melbourne', hour: '2-digit', hourCycle: 'h23' }).format(at))
+export const isQuietHour = (at: Date) => { const h = melbourneHour(at); return h >= QUIET_FROM || h < QUIET_TO }
+/** True when this scheduled job should wait for the morning instead of running now. */
+export const waitsForMorning = (group: string, name: string, at: Date) => group === 'messages' && !RUN_OVERNIGHT.has(name) && isQuietHour(at)
+
+/**
  * Scheduled jobs, grouped by how often Vercel Cron calls them (see vercel.json).
  * Each job must be safe to run twice — logs/flags prevent duplicate emails.
  */
 export const cronJobs: Record<string, Record<string, Job>> = {
-  // ~6am Melbourne: quick, important jobs first (payments, access, reminders)
+  // 8:07am Melbourne in summer, 7:07am in winter: quick, important jobs first (payments, access, reminders)
   daily: {
     foundationGrace: (payload) => graceSweep(payload),
     smallGroupDeadlines: (payload) => sweepGroups(payload),
@@ -59,7 +75,8 @@ export const cronJobs: Record<string, Record<string, Job>> = {
     coachWrapUps: async (payload) => (await import('../academy/wrap-up')).sendWrapUps(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
     rfaTrialReminders: async (payload) => (await import('../academy/trial-list')).sendTrialReminders(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
   },
-  // Every hour (Vercel Pro): bulk messages and time-sensitive sweeps, each with its own time limit and able to carry on next run
+  // Every hour (Vercel Pro): bulk messages and time-sensitive sweeps, each with its own time limit and able to carry on next run.
+  // Between 9pm and 7am Melbourne only the RUN_OVERNIGHT ones run (see waitsForMorning).
   messages: {
     trialFamilyReminders: async (payload) => (await import('./follow-ups')).sendTrialReminders(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
     trialFollowUps: async (payload) => (await import('./follow-ups')).sendTrialFollowUps(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
@@ -89,7 +106,7 @@ export const cronJobs: Record<string, Record<string, Job>> = {
     reflectionWelfare: async (payload) => (await import('../reflections/welfare')).retryWelfareChecks(payload),
     reflectionReports: async (payload) => (await import('../reflections/reports')).runWeeklyReports(payload),
   },
-  // ~3:30am Melbourne: housekeeping
+  // ~3:37am Melbourne (summer): housekeeping, no messages
   cleanup: {
     purgeOldInvites,
     foundationVideos: (payload) => purgeSubmissionVideos(payload),

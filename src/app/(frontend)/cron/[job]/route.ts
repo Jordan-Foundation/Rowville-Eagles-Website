@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'crypto'
 import { payload } from '@/lib/payload'
-import { cronJobs } from '@/lib/cron-jobs'
+import { cronJobs, waitsForMorning } from '@/lib/cron-jobs'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -27,7 +27,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ job: str
   const p = await payload()
   const results: Record<string, unknown> = {}
   const started = Date.now()
+  const now = (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()
   for (const [name, run] of Object.entries(group)) {
+    // No automatic messages to families overnight (9pm–7am Melbourne): these jobs catch up at 7am
+    if (waitsForMorning(job, name, now)) {
+      results[name] = { skipped: 'quiet hours (9pm–7am Melbourne), runs from 7am' }
+      continue
+    }
     // Leave room before the 300s limit: anything not started now runs on the next call
     if (Date.now() - started > 240_000) {
       results[name] = { skipped: 'out of time — runs next time' }
