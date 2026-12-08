@@ -146,6 +146,7 @@ export interface Config {
     users: User;
     'consent-records': ConsentRecord;
     'message-log': MessageLog;
+    'held-messages': HeldMessage;
     'curriculum-standards': CurriculumStandard;
     'report-cycles': ReportCycle;
     'player-reports': PlayerReport;
@@ -266,6 +267,7 @@ export interface Config {
     users: UsersSelect<false> | UsersSelect<true>;
     'consent-records': ConsentRecordsSelect<false> | ConsentRecordsSelect<true>;
     'message-log': MessageLogSelect<false> | MessageLogSelect<true>;
+    'held-messages': HeldMessagesSelect<false> | HeldMessagesSelect<true>;
     'curriculum-standards': CurriculumStandardsSelect<false> | CurriculumStandardsSelect<true>;
     'report-cycles': ReportCyclesSelect<false> | ReportCyclesSelect<true>;
     'player-reports': PlayerReportsSelect<false> | PlayerReportsSelect<true>;
@@ -3714,6 +3716,28 @@ export interface MessageLog {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "held-messages".
+ */
+export interface HeldMessage {
+  id: number;
+  channel: 'email' | 'sms' | 'push';
+  summary: string;
+  sendAfter: string;
+  source?: string | null;
+  data:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "curriculum-standards".
  */
 export interface CurriculumStandard {
@@ -4704,6 +4728,10 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'users';
         value: number | User;
+      } | null)
+    | ({
+        relationTo: 'held-messages';
+        value: number | HeldMessage;
       } | null)
     | ({
         relationTo: 'curriculum-standards';
@@ -7052,6 +7080,19 @@ export interface MessageLogSelect<T extends boolean = true> {
   status?: T;
   providerId?: T;
   error?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "held-messages_select".
+ */
+export interface HeldMessagesSelect<T extends boolean = true> {
+  channel?: T;
+  summary?: T;
+  sendAfter?: T;
+  source?: T;
+  data?: T;
   updatedAt?: T;
   createdAt?: T;
 }

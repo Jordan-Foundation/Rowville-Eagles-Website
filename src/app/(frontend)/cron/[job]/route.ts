@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'crypto'
 import { payload } from '@/lib/payload'
 import { cronJobs, waitsForMorning } from '@/lib/cron-jobs'
-import { cronContext } from '@/lib/cron-context'
+import { sendContext } from '@/lib/cron-context'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -30,9 +30,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ job: str
   const started = Date.now()
   const now = (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()
   for (const [name, run] of Object.entries(group)) {
-    // No automatic messages to families overnight (9pm–7am Melbourne): these jobs catch up at 7am
+    // No automatic messages to families overnight (9pm–9am Melbourne): these jobs catch up at 9am
     if (waitsForMorning(job, name, now)) {
-      results[name] = { skipped: 'quiet hours (9pm–7am Melbourne), runs from 7am' }
+      results[name] = { skipped: 'quiet hours (9pm–9am Melbourne), runs from 9am' }
       continue
     }
     // Leave room before the 300s limit: anything not started now runs on the next call
@@ -41,7 +41,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ job: str
       continue
     }
     try {
-      results[name] = await cronContext.run({ group: job, name, now }, () => run(p))
+      results[name] = await sendContext.run({ kind: 'cron', group: job, name, now }, () => run(p))
     } catch (e) {
       p.logger.error({ err: e, msg: `cron ${job}/${name} failed` })
       results[name] = { error: e instanceof Error ? e.message : String(e) }

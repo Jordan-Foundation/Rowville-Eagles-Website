@@ -31,7 +31,7 @@ export { isQuietHour, melbourneHour, QUIET_FROM, QUIET_TO, RUN_OVERNIGHT, waitsF
  * Each job must be safe to run twice — logs/flags prevent duplicate emails.
  */
 export const cronJobs: Record<string, Record<string, Job>> = {
-  // 8:07am Melbourne in summer, 7:07am in winter: quick, important jobs first (payments, access, reminders)
+  // 10:07am Melbourne in summer, 9:07am in winter (families only hear from us 9am–9pm): quick, important jobs first
   daily: {
     foundationGrace: (payload) => graceSweep(payload),
     smallGroupDeadlines: (payload) => sweepGroups(payload),
@@ -58,11 +58,13 @@ export const cronJobs: Record<string, Record<string, Job>> = {
   },
   // Every 5 minutes: time-critical reminders (RFA trials: 1 day, 3 hours and 15 minutes before)
   frequent: {
+    // Messages held overnight (e.g. a Stripe renewal at 3am) go at 9am
+    heldMessages: async (payload) => (await import('./held')).releaseHeld(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
     coachWrapUps: async (payload) => (await import('../academy/wrap-up')).sendWrapUps(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
     rfaTrialReminders: async (payload) => (await import('../academy/trial-list')).sendTrialReminders(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
   },
   // Every hour (Vercel Pro): bulk messages and time-sensitive sweeps, each with its own time limit and able to carry on next run.
-  // Between 9pm and 7am Melbourne only the RUN_OVERNIGHT ones run (see waitsForMorning).
+  // Between 9pm and 9am Melbourne only the RUN_OVERNIGHT ones run (see waitsForMorning).
   messages: {
     trialFamilyReminders: async (payload) => (await import('./follow-ups')).sendTrialReminders(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),
     trialFollowUps: async (payload) => (await import('./follow-ups')).sendTrialFollowUps(payload, (globalThis as { __cronNow?: Date }).__cronNow ?? new Date()),

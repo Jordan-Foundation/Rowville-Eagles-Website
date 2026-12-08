@@ -80,12 +80,20 @@ async function logEmail(payload: Payload, opts: SendOptions, status: 'sent' | 'f
  * written to ./.outbox as an HTML file so it can be previewed, and nothing is sent.
  */
 export async function sendEmail(payload: Payload, opts: SendOptions): Promise<boolean> {
-  // Safety net: no automatic emails between 9pm and 7am Melbourne (scheduled jobs should have waited)
-  const { blockedOvernight } = await import('./cron-context')
+  // Families hear from us 9am–9pm: something automatic overnight (e.g. a Stripe renewal) waits for 9am…
+  const { blockedOvernight, holdUntil } = await import('./cron-context')
+  const hold = holdUntil()
+  if (hold) {
+    const { holdMessage } = await import('./held')
+    const { req: _req, attachments, ...rest } = opts
+    await holdMessage(payload, 'email', `${opts.to}: ${opts.subject}`, { ...rest, ...(attachments?.length ? { attachments: attachments.map((a) => ({ filename: a.filename, content: a.content.toString('base64') })) } : {}) }, hold.until, hold.source)
+    return true
+  }
+  // …and the safety net: scheduled jobs should have waited for the morning
   const blocked = blockedOvernight()
   if (blocked) {
     payload.logger.error(`[email held back] ${blocked} tried to email ${opts.to} during quiet hours: ${opts.subject}`)
-    await logEmail(payload, opts, 'failed', 'Not sent: automatic message during quiet hours (9pm–7am)')
+    await logEmail(payload, opts, 'failed', 'Not sent: automatic message during quiet hours (9pm–9am)')
     return false
   }
   if (opts.push && opts.userId) {
