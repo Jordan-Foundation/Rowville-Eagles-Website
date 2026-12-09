@@ -11,6 +11,8 @@ import { teamPath, tournamentPath, tournamentsPath } from './paths'
 const go = (path: string, kind: 'done' | 'error', msg: string): never => redirect(`${path}${path.includes('?') ? '&' : '?'}${kind}=${encodeURIComponent(msg)}`)
 const s = (fd: FormData, k: string) => String(fd.get(k) ?? '').trim()
 const num = (fd: FormData, k: string) => (s(fd, k) === '' ? null : Number(s(fd, k)))
+/** A price typed as "60", "$60" or "60.50": null when blank, NaN when it isn't a price. */
+const priceOf = (fd: FormData, k: string) => { const v = s(fd, k).replace(/[$,\s]/g, ''); return v === '' ? null : /^\d+(\.\d{1,2})?$/.test(v) && Number(v) <= 10000 ? Number(v) : NaN }
 
 function tournamentData(fd: FormData, back: string) {
   const name = s(fd, 'name')
@@ -89,6 +91,11 @@ export async function invite(fd: FormData) {
   if (!me) go(back, 'error', 'Management only.')
   const keys = fd.getAll('player').map(String).filter(Boolean)
   if (!keys.length) go(back, 'error', 'Tick the players to invite.')
+  // Optional special price for the ticked players (e.g. they can only come some days)
+  const price = priceOf(fd, 'price')
+  const priceNote = s(fd, 'priceNote').slice(0, 120)
+  if (Number.isNaN(price)) go(back, 'error', 'Enter the special price in dollars, e.g. 60 (or leave it blank for the usual fee).')
+  if (price === null && priceNote) go(back, 'error', 'Enter the special price, or clear “What it covers”.')
   let msg = ''
   try {
     const p = await payload()
@@ -97,8 +104,8 @@ export async function invite(fd: FormData) {
     const { oneInvitePerChild } = await import('@/players/duplicate-service')
     const g = await oneInvitePerChild(p, squad, await resolveInvitees(p, keys))
     if (!g.keep.length) go(back, 'error', g.already.length ? `${g.already.join(', ')} ${g.already.length === 1 ? 'is' : 'are'} already in this team (under another player record for the same child).` : 'Tick the players to invite.')
-    const r = await invitePlayers(p, squad, g.keep, me!)
-    const extra = [r.skipped && `${r.skipped} already invited`, g.already.length && `${g.already.join(', ')} already in this team under another player record`, g.doubled && `${g.doubled} ticked twice (same child)`].filter(Boolean)
+    const r = await invitePlayers(p, squad, g.keep, me!, price === null ? undefined : { price, priceNote })
+    const extra = [price !== null && `special price $${price.toFixed(2)}${priceNote ? ` (${priceNote})` : ''}`, r.skipped && `${r.skipped} already invited`, g.already.length && `${g.already.join(', ')} already in this team under another player record`, g.doubled && `${g.doubled} ticked twice (same child)`].filter(Boolean)
     msg = `Invite sent to ${r.invited} famil${r.invited === 1 ? 'y' : 'ies'} (email + phone notification)${extra.length ? ` · ${extra.join(' · ')}` : ''}.`
   } catch (e) {
     if (!(e instanceof TournamentError)) throw e
@@ -121,6 +128,32 @@ export async function reinvite(fd: FormData) {
     const { reinvitePlayers } = await import('@/tournaments/service')
     const r = await reinvitePlayers(await payload(), squad, ids, me!)
     msg = `Invite sent again to ${r.reinvited} famil${r.reinvited === 1 ? 'y' : 'ies'} (email, text + phone notification) with a new link.`
+  } catch (e) {
+    if (!(e instanceof TournamentError)) throw e
+    go(back, 'error', e.message)
+  }
+  revalidatePath(tournamentPath(tid), 'layout')
+  go(back, 'done', msg)
+}
+
+/** Give one player a special price (or put them back on the usual fee). */
+export async function setPrice(fd: FormData) {
+  const tid = Number(fd.get('tournament'))
+  const squad = Number(fd.get('squad'))
+  const back = teamPath(tid, squad)
+  if (!(await managementOrNull())) go(back, 'error', 'Management only.')
+  const usual = s(fd, 'usual') === 'on'
+  const price = usual ? null : priceOf(fd, 'price')
+  if (Number.isNaN(price) || (!usual && price === null)) go(back, 'error', 'Enter the special price in dollars, e.g. 60 (or tick “Usual fee”).')
+  let msg = ''
+  try {
+    const { setInvitePrice } = await import('@/tournaments/service')
+    const tell = s(fd, 'tell') === 'on'
+    const r = await setInvitePrice(await payload(), { invite: Number(fd.get('invite')), squad, price, priceNote: s(fd, 'priceNote'), tell })
+    const name = s(fd, 'name')
+    msg = r.status === 'paid'
+      ? `${name}: no fee now, so the place is confirmed${tell ? ' and the family has been emailed' : ''}.`
+      : `${name}: ${price === null ? 'back on the usual fee' : 'special price saved'} ($${r.fee.toFixed(2)})${tell ? (r.status === 'invited' ? '. The invite has been sent again with the new price' : r.status === 'accepted' ? '. The family has been emailed the new amount' : '') : ''}${r.status === 'expired' ? '. It applies when you re-invite them' : ''}.`
   } catch (e) {
     if (!(e instanceof TournamentError)) throw e
     go(back, 'error', e.message)

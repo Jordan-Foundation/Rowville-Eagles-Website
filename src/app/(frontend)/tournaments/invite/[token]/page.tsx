@@ -2,7 +2,7 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { payload, formatDate } from '@/lib/payload'
-import { inviteByToken, squadLimit } from '@/tournaments/service'
+import { feeText, inviteByToken, inviteFee, squadLimit } from '@/tournaments/service'
 import { answerInvite } from './actions'
 
 export const dynamic = 'force-dynamic'
@@ -27,6 +27,7 @@ export default async function InvitePage({ params, searchParams }: { params: Pro
   const teamSlug = s.team ? (await (await payload()).findByID({ collection: 'teams', id: typeof s.team === 'object' ? s.team.id : s.team, depth: 0, overrideAccess: true, disableErrors: true }))?.slug ?? null : null
   const first = (inv.playerName ?? '').split(' ')[0]
   const open = inv.status === 'invited' && new Date(t.rsvpDeadline) > new Date()
+  const fee = inviteFee(t, inv)
   const rows: [string, string | null | undefined][] = [
     ['Squad', s.name],
     ['When', t.endDate && t.endDate.slice(0, 10) !== t.startDate.slice(0, 10) ? `${formatDate(t.startDate, { weekday: 'short', day: 'numeric', month: 'short' })} – ${formatDate(t.endDate, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}` : formatDate(t.startDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })],
@@ -34,7 +35,7 @@ export default async function InvitePage({ params, searchParams }: { params: Pro
     ['Where', t.venue],
     ['Age group', t.ageGroups],
     ['Squad size', String(squadLimit(t, s))],
-    ['Fee', t.fee ? `$${t.fee.toFixed(2)}` : 'No fee'],
+    ['Fee', feeText(t, inv)],
     ['Reply by', formatDate(t.rsvpDeadline, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })],
   ]
   return (
@@ -56,13 +57,13 @@ export default async function InvitePage({ params, searchParams }: { params: Pro
         {open ? (
           <form action={answerInvite} className="mt-8 flex flex-wrap gap-3">
             <input type="hidden" name="token" value={token} />
-            <button name="answer" value="accept" className={`min-h-12 px-8 text-sm font-semibold uppercase tracking-[0.15em] ${sp.a === 'decline' ? 'border border-line' : 'bg-white text-black'}`}>{t.fee ? `Accept & pay $${t.fee.toFixed(2)}` : 'Accept'}</button>
+            <button name="answer" value="accept" className={`min-h-12 px-8 text-sm font-semibold uppercase tracking-[0.15em] ${sp.a === 'decline' ? 'border border-line' : 'bg-white text-black'}`}>{fee ? `Accept & pay $${fee.toFixed(2)}` : 'Accept'}</button>
             <button name="answer" value="decline" className={`min-h-12 px-8 text-sm font-semibold uppercase tracking-[0.15em] ${sp.a === 'decline' ? 'bg-white text-black' : 'border border-line'}`}>Decline</button>
           </form>
         ) : inv.status === 'accepted' ? (
-          <form action={answerInvite} className="mt-8"><input type="hidden" name="token" value={token} /><button name="answer" value="accept" className="min-h-12 bg-white px-8 text-sm font-semibold uppercase tracking-[0.15em] text-black">Pay ${t.fee?.toFixed(2)} to confirm</button></form>
+          <form action={answerInvite} className="mt-8"><input type="hidden" name="token" value={token} /><button name="answer" value="accept" className="min-h-12 bg-white px-8 text-sm font-semibold uppercase tracking-[0.15em] text-black">Pay ${fee.toFixed(2)} to confirm</button></form>
         ) : null}
-        {t.fee ? <p className="mt-3 text-xs text-muted">Accepting takes you to payment. {first}’s place is confirmed once the fee is paid.</p> : null}
+        {fee ? <p className="mt-3 text-xs text-muted">Accepting takes you to payment. {first}’s place is confirmed once the fee is paid.</p> : null}
         <p className="mt-10 text-sm"><Link href="/account" className="underline">My account</Link></p>
       </div>
     </div>

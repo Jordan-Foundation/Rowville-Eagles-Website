@@ -27,14 +27,27 @@ export const inviteUrl = (inv: Pick<TournamentInvite, 'token'>) => `${siteUrl()}
 const dateRange = (t: RfaTournament) => (t.endDate && t.endDate.slice(0, 10) !== t.startDate.slice(0, 10) ? `${formatDate(t.startDate, { weekday: 'short', day: 'numeric', month: 'short' })} – ${formatDate(t.endDate, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}` : formatDate(t.startDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))
 export const squadLimit = (t: Pick<RfaTournament, 'squadSize'>, s: Pick<TournamentSquad, 'limit'>) => s.limit || t.squadSize || 10
 
-function detailRows(t: RfaTournament, s: TournamentSquad): [string, string][] {
+type Priced = Pick<TournamentInvite, 'price' | 'priceNote'>
+/** What this player pays: their special price (e.g. only some days), else the tournament fee. */
+export const inviteFee = (t: Pick<RfaTournament, 'fee'>, inv?: Partial<Priced> | null) => (inv?.price ?? t.fee ?? 0) || 0
+/** "$60.00 (Saturday games only)", "$120.00" or "No fee". */
+export function feeText(t: Pick<RfaTournament, 'fee'>, inv?: Partial<Priced> | null) {
+  const fee = inviteFee(t, inv)
+  const note = inv?.price != null && inv.priceNote ? ` (${inv.priceNote})` : ''
+  return fee ? `$${fee.toFixed(2)}${note}` : `No fee${note}`
+}
+
+/** The invoice line for a place (the special price's note goes in the description). Source format is fixed: invoicePaid() reads it. */
+const inviteLine = (t: RfaTournament, s: TournamentSquad, inv: Pick<TournamentInvite, 'id'> & Partial<Priced>) => ({ description: `${t.name} — ${s.name}${inv.price != null && inv.priceNote ? ` (${inv.priceNote})` : ''}`, quantity: 1, unitPrice: inviteFee(t, inv), source: `tournament-invite:${inv.id}` })
+
+function detailRows(t: RfaTournament, s: TournamentSquad, inv?: Priced): [string, string][] {
   return [
     ['Tournament', t.name],
     ['Squad', s.name],
     ['When', dateRange(t)],
     ...(t.arrivalTime ? ([['Arrive', t.arrivalTime]] as [string, string][]) : []),
     ...(t.venue ? ([['Where', t.venue]] as [string, string][]) : []),
-    ['Fee', t.fee ? `$${t.fee.toFixed(2)}` : 'No fee'],
+    ['Fee', feeText(t, inv)],
     ['Reply by', formatDate(t.rsvpDeadline, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })],
   ]
 }
@@ -74,10 +87,10 @@ export async function sendInvite(p: Payload, inv: TournamentInvite, t: RfaTourna
     `<p style="margin:0 0 12px"><a href="${url}?a=accept" style="display:inline-block;background:#000;color:#fff;font:bold 15px Arial,sans-serif;text-decoration:none;padding:12px 24px;margin-right:8px">Accept</a> <a href="${url}?a=decline" style="display:inline-block;border:2px solid #000;color:#000;font:bold 15px Arial,sans-serif;text-decoration:none;padding:10px 22px">Decline</a></p>`,
     t.whatToBring ? `<strong>What to bring</strong><br>${esc(t.whatToBring).replace(/\n/g, '<br>')}` : '',
     t.details ? esc(t.details).replace(/\n/g, '<br>') : '',
-    t.fee ? `Accepting takes you to payment — ${esc(first)}’s place is confirmed once the fee is paid.` : '',
+    inviteFee(t, inv) ? `Accepting takes you to payment — ${esc(first)}’s place is confirmed once the fee is paid.` : '',
   ].filter(Boolean).join('<br><br>')
   for (const u of people) {
-    await sendEmail(p, { to: u.email, subject: kind === 'reminder' ? `Reminder: ${t.name} — please reply for ${first}` : `${first} is invited to ${t.name}`, html: emailLayout('academy', [{ heading, intro, rows: detailRows(t, s), after }]), sender: 'academy', userId: u.id }).catch((e) => p.logger.error({ err: e, msg: `Tournament invite email ${inv.id} failed` }))
+    await sendEmail(p, { to: u.email, subject: kind === 'reminder' ? `Reminder: ${t.name} — please reply for ${first}` : `${first} is invited to ${t.name}`, html: emailLayout('academy', [{ heading, intro, rows: detailRows(t, s, inv), after }]), sender: 'academy', userId: u.id }).catch((e) => p.logger.error({ err: e, msg: `Tournament invite email ${inv.id} failed` }))
   }
   // A text too, so the invite isn't missed (one per mobile number; anyone who replied STOP is skipped)
   const body = inviteSms({ kind, first, squad: s.name, tournament: t.name, when: smsWhen(t), replyBy: `${formatDate(t.rsvpDeadline, { weekday: 'short', day: 'numeric', month: 'short' })} ${timeWord(new Date(t.rsvpDeadline))}`, url })
@@ -93,7 +106,7 @@ export async function sendInvite(p: Payload, inv: TournamentInvite, t: RfaTourna
 }
 
 /** Invite players to a squad (only up to the squad size, counting outstanding invites). */
-export async function invitePlayers(p: Payload, squadId: number, participantIds: number[], by: User) {
+export async function invitePlayers(p: Payload, squadId: number, participantIds: number[], by: User, price?: { price: number; priceNote?: string | null }) {
   const s = (await p.findByID({ collection: 'tournament-squads', id: squadId, ...q })) as TournamentSquad
   const t = (await p.findByID({ collection: 'rfa-tournaments', id: rel(s.tournament)!, ...q })) as RfaTournament
   if (new Date(t.rsvpDeadline) < new Date()) throw new TournamentError('The RSVP deadline has passed — move it later to invite more players.')
@@ -105,7 +118,7 @@ export async function invitePlayers(p: Payload, squadId: number, participantIds:
   const created: TournamentInvite[] = []
   for (const id of fresh) {
     const kid = (await p.findByID({ collection: 'participants', id, ...q })) as Participant
-    const inv = await p.create({ ...q, collection: 'tournament-invites', data: { tournament: t.id, squad: s.id, participant: kid.id, account: rel(kid.account), playerName: `${kid.firstName} ${kid.lastName}`, birthYear: birthYearOf(kid.dateOfBirth), status: 'invited', token: randomBytes(18).toString('base64url'), invitedAt: new Date().toISOString(), invitedBy: by.id } })
+    const inv = await p.create({ ...q, collection: 'tournament-invites', data: { tournament: t.id, squad: s.id, participant: kid.id, account: rel(kid.account), playerName: `${kid.firstName} ${kid.lastName}`, birthYear: birthYearOf(kid.dateOfBirth), status: 'invited', token: randomBytes(18).toString('base64url'), invitedAt: new Date().toISOString(), invitedBy: by.id, ...(price ? { price: price.price, priceNote: price.priceNote || null } : {}) } })
     await sendInvite(p, inv, t, s, 'invite')
     created.push(inv)
   }
@@ -133,6 +146,54 @@ export async function reinvitePlayers(p: Payload, squadId: number, inviteIds: nu
     sent++
   }
   return { reinvited: sent }
+}
+
+/**
+ * Give a player a special price (e.g. they can only come some days), or put them back on the tournament fee (price null).
+ * Before they reply it changes what they'll pay; after they've accepted, their unpaid invoice is changed to match
+ * (a price of $0 confirms the place and cancels the invoice). Paid places can't be changed here.
+ * With `tell`, the family is emailed: the invite again (waiting for a reply) or the new amount with a pay button (accepted).
+ */
+export async function setInvitePrice(p: Payload, o: { invite: number; squad: number; price: number | null; priceNote?: string | null; tell: boolean }, now = new Date()) {
+  const inv = (await p.findByID({ ...q, collection: 'tournament-invites', id: o.invite, disableErrors: true })) as TournamentInvite | null
+  if (!inv || rel(inv.squad) !== o.squad) throw new TournamentError('That player isn’t in this team any more.')
+  if (o.price != null && (!Number.isFinite(o.price) || o.price < 0 || o.price > 10000)) throw new TournamentError('Enter a price in dollars, e.g. 60.')
+  if (inv.status === 'paid') throw new TournamentError(`${inv.playerName} has already paid, so their price can’t be changed here.`)
+  if (!['invited', 'accepted', 'expired'].includes(inv.status)) throw new TournamentError(`${inv.playerName}’s invite was ${inv.status}, so there’s no price to change.`)
+  const s = (await p.findByID({ ...q, collection: 'tournament-squads', id: o.squad })) as TournamentSquad
+  const t = (await p.findByID({ ...q, collection: 'rfa-tournaments', id: rel(s.tournament)! })) as RfaTournament
+  const price = o.price == null ? null : Math.round(o.price * 100) / 100
+  const priced = { price, priceNote: price == null ? null : o.priceNote?.trim().slice(0, 120) || null }
+  const fee = inviteFee(t, priced)
+  const first = (inv.playerName ?? '').split(' ')[0] || 'Your player'
+  let updated = (await p.update({ ...q, collection: 'tournament-invites', id: inv.id, data: priced })) as TournamentInvite
+  let payLink: string | null = null
+  if (inv.status === 'accepted' && inv.invoice) {
+    const { saveInvoice, cancelInvoice, invoiceLink } = await import('../invoices/service')
+    const invoice = await p.findByID({ ...q, collection: 'invoices', id: rel(inv.invoice)!, showHiddenFields: true })
+    if (invoice.status === 'paid') throw new TournamentError(`${inv.playerName} has already paid, so their price can’t be changed here.`)
+    if (fee > 0) {
+      const saved = await saveInvoice(p, { payee: invoice.payee, account: rel(invoice.account), contactName: invoice.contactName, contactEmail: invoice.contactEmail, contactPhone: invoice.contactPhone, playerName: invoice.playerName, items: [inviteLine(t, s, updated)], dueDate: invoice.dueDate, note: invoice.note }, { id: invoice.id })
+      payLink = invoiceLink({ reference: saved.reference, token: invoice.token })
+    } else {
+      if (invoice.status === 'sent' || invoice.status === 'draft') await cancelInvoice(p, invoice.id)
+      updated = (await p.update({ ...q, collection: 'tournament-invites', id: inv.id, data: { status: 'paid', paidAt: now.toISOString(), invoice: null } })) as TournamentInvite
+    }
+  }
+  if (o.tell) {
+    if (updated.status === 'invited') await sendInvite(p, updated, t, s, 'invite')
+    else if (inv.status === 'accepted') {
+      const paid = updated.status === 'paid'
+      const heading = paid ? `${first}’s place is confirmed` : `Updated fee for ${first}`
+      const intro = paid
+        ? `There’s now no fee for ${esc(first)}’s place in <strong>${esc(s.name)}</strong> at ${esc(t.name)}${priced.priceNote ? ` (${esc(priced.priceNote)})` : ''}, so the place is confirmed. There’s nothing to pay.`
+        : `We’ve changed the fee for ${esc(first)}’s place in <strong>${esc(s.name)}</strong> at ${esc(t.name)} to <strong>$${fee.toFixed(2)}</strong>${priced.priceNote ? ` (${esc(priced.priceNote)})` : ''}. The place is confirmed once it’s paid.`
+      for (const u of await familyRecipients(p, rel(inv.account)!)) {
+        await sendEmail(p, { to: u.email, subject: `${heading} — ${t.name}`, html: emailLayout('academy', [{ heading, intro, rows: detailRows(t, s, updated), ...(payLink ? { cta: { label: `Pay $${fee.toFixed(2)}`, href: payLink } } : {}) }]), sender: 'academy', userId: u.id }).catch((e) => p.logger.error({ err: e, msg: `Tournament price email ${inv.id} failed` }))
+      }
+    }
+  }
+  return { status: updated.status, fee }
 }
 
 export async function inviteByToken(p: Payload, token: string) {
@@ -166,12 +227,13 @@ export async function respond(p: Payload, token: string, answer: 'accept' | 'dec
   // The squad size is never exceeded by acceptances
   const { docs: all } = await p.find({ ...q, collection: 'tournament-invites', where: { squad: { equals: s.id }, status: { in: ['accepted', 'paid'] } }, limit: 500, pagination: false })
   if (all.length >= squadLimit(t, s)) throw new TournamentError(`Sorry — ${s.name} is now full. The Academy will be in touch if a place comes up.`)
-  if (!t.fee) {
+  const fee = inviteFee(t, inv)
+  if (!fee) {
     await p.update({ ...q, collection: 'tournament-invites', id: inv.id, data: { status: 'paid', respondedAt: now.toISOString(), paidAt: now.toISOString() } })
     return { status: 'paid' }
   }
   const { saveInvoice } = await import('../invoices/service')
-  const invoice = await saveInvoice(p, { payee: 'academy', account: rel(inv.account), contactName: '', playerName: inv.playerName, items: [{ description: `${t.name} — ${s.name}`, quantity: 1, unitPrice: t.fee, source: `tournament-invite:${inv.id}` }], dueDate: t.rsvpDeadline, note: `${inv.playerName}’s place in ${s.name} is confirmed once this is paid.` })
+  const invoice = await saveInvoice(p, { payee: 'academy', account: rel(inv.account), contactName: '', playerName: inv.playerName, items: [inviteLine(t, s, inv)], dueDate: t.rsvpDeadline, note: `${inv.playerName}’s place in ${s.name} is confirmed once this is paid.` })
   // Ready to pay straight away (the family is taken to it now — no separate invoice email)
   await p.update({ ...q, collection: 'invoices', id: invoice.id, data: { status: 'sent', sentAt: now.toISOString() } })
   await p.update({ ...q, collection: 'tournament-invites', id: inv.id, data: { status: 'accepted', respondedAt: now.toISOString(), invoice: invoice.id } })

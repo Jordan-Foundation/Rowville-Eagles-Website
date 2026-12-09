@@ -91,6 +91,10 @@ export const TournamentInvites: CollectionConfig = {
     ] },
     { name: 'invoice', type: 'relationship', relationTo: 'invoices', admin: { readOnly: true } },
     { name: 'feeNote', label: 'Fee note', type: 'text', admin: { readOnly: true, description: 'e.g. no extra charge because the player is already confirmed in another team' } },
+    { type: 'row', fields: [
+      { name: 'price', label: 'Special price (AUD)', type: 'number', min: 0, admin: { readOnly: true, description: 'Blank = the tournament fee. E.g. for a player coming to only some days. Change it on the team’s Players tab.' } },
+      { name: 'priceNote', label: 'What the special price covers', type: 'text', admin: { readOnly: true, description: 'Shown to the family, e.g. “Saturday games only”' } },
+    ] },
     { name: 'invitedBy', type: 'relationship', relationTo: 'users', admin: { readOnly: true } },
   ],
 }

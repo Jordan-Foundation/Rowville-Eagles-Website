@@ -3652,6 +3652,14 @@ export interface TournamentInvite {
    * e.g. no extra charge because the player is already confirmed in another team
    */
   feeNote?: string | null;
+  /**
+   * Blank = the tournament fee. E.g. for a player coming to only some days. Change it on the team’s Players tab.
+   */
+  price?: number | null;
+  /**
+   * Shown to the family, e.g. “Saturday games only”
+   */
+  priceNote?: string | null;
   invitedBy?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
@@ -6862,6 +6870,8 @@ export interface TournamentInvitesSelect<T extends boolean = true> {
   paidAt?: T;
   invoice?: T;
   feeNote?: T;
+  price?: T;
+  priceNote?: T;
   invitedBy?: T;
   updatedAt?: T;
   createdAt?: T;
