@@ -4,14 +4,14 @@ import { notFound } from 'next/navigation'
 import { requireManagement } from '@/lib/management'
 import { payload, formatDate } from '@/lib/payload'
 import { birthYearOf, groupLabel } from '@/lib/age-groups'
-import { joinUrl, openPlaces, squadCounts, squadLimit, tournamentPlayers } from '@/tournaments/service'
+import { feeText, inviteFee, joinUrl, openPlaces, squadCounts, squadLimit, tournamentPlayers } from '@/tournaments/service'
 import type { Team } from '@/payload-types'
 import { CopyText } from '@/components/CopyText'
 import { DownloadCsv } from '@/components/management/DownloadCsv'
 import { ClearPossibleFinals, FixtureForm, FixtureTools, NoticeForm } from '@/app/(frontend)/teams/[slug]/TeamForms'
 import { PossibleBadge } from '@/components/fixtures/PossibleBadge'
 import { FixtureImport } from '../../../FixtureImport'
-import { addNoCharge, createTeamPage, deleteSquad, invite, joinLinkAction, movePlayers, reinvite, updateSquad, withdrawInvite } from '../../../actions'
+import { addNoCharge, createTeamPage, deleteSquad, invite, joinLinkAction, movePlayers, reinvite, setPrice, updateSquad, withdrawInvite } from '../../../actions'
 import { loadTournament, relId, whenText } from '../../../data'
 import { TEAM_TABS, contactPath, fixturesPath, tabOf, teamPath, tournamentPath } from '../../../paths'
 import { inviteIssues } from '@/tournaments/contact'
@@ -108,11 +108,27 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
                       <td className="px-3 py-2">{ACTIVE.includes(i.status) && others.length > 0 && <input type="checkbox" name="invite" value={i.id} form="move-form" aria-label={`Tick ${i.playerName} to move`} />}</td>
                       <td className="px-3 py-2">{i.playerName}{alsoIn.has(relId(i.participant)!) && <span className="block text-xs text-muted" data-also-in>Also in {alsoIn.get(relId(i.participant)!)!.join(', ')}</span>}</td>
                       <td className="px-3 py-2">{i.birthYear ?? ''}</td>
-                      <td className="px-3 py-2">{LABEL[i.status] ?? i.status}{i.reminderAt && i.status === 'invited' ? ' · reminded' : ''}{i.paidAt && i.status === 'paid' ? <span className="text-xs text-muted"> · {formatDate(i.paidAt, { day: 'numeric', month: 'short' })}</span> : null}{i.feeNote && <span className="block text-xs text-muted" data-fee-note>{i.feeNote}</span>}</td>
+                      <td className="px-3 py-2">{LABEL[i.status] ?? i.status}{i.reminderAt && i.status === 'invited' ? ' · reminded' : ''}{i.paidAt && i.status === 'paid' ? <span className="text-xs text-muted"> · {formatDate(i.paidAt, { day: 'numeric', month: 'short' })}</span> : null}{i.feeNote && <span className="block text-xs text-muted" data-fee-note>{i.feeNote}</span>}{i.price != null && !i.feeNote && <span className="block text-xs text-muted" data-special-price>Special price {feeText(t, i)}</span>}</td>
                       <td className="px-3 py-2 text-right">
                         <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
                         {issues.has(i.id) && <Link href={contactPath(t.id, s.id, i.id)} data-comms-warning className="inline-flex items-center gap-1 border border-amber-400/70 bg-amber-400/10 px-1.5 py-0.5 text-xs font-semibold text-amber-200" title={issues.get(i.id)!.map((x) => x.text).join('\n')} aria-label={`${i.playerName}: something didn’t get through. ${issues.get(i.id)!.map((x) => x.text).join('. ')}`}><span aria-hidden>⚠</span> Didn’t get through</Link>}
                         <Link href={contactPath(t.id, s.id, i.id)} className="text-xs underline" data-contact-link>Contact</Link>
+                        {['invited', 'accepted', 'expired'].includes(i.status) && (
+                          <details className="text-left" data-price-edit>
+                            <summary className="cursor-pointer text-xs underline">Price</summary>
+                            <form action={setPrice} className="mt-2 grid w-60 gap-2 border border-line p-2 text-xs">
+                              {hidden}
+                              <input type="hidden" name="invite" value={i.id} />
+                              <input type="hidden" name="name" value={i.playerName ?? ''} />
+                              <p className="text-muted">Now {feeText(t, i)}{i.price == null ? ' (usual fee)' : ''}.{i.status === 'accepted' ? ' Their unpaid invoice changes to match.' : ''}</p>
+                              <label className="grid gap-1 text-muted">Special price (AUD)<input name="price" inputMode="decimal" defaultValue={i.price ?? ''} placeholder={inviteFee(t).toFixed(2)} aria-label={`Special price for ${i.playerName}`} className={input} /></label>
+                              <label className="grid gap-1 text-muted">What it covers (the family sees this)<input name="priceNote" maxLength={120} defaultValue={i.priceNote ?? ''} placeholder="Saturday games only" className={input} /></label>
+                              {i.price != null && <label className="flex items-center gap-2"><input type="checkbox" name="usual" /> Back to the usual fee ({feeText(t)})</label>}
+                              {i.status !== 'expired' && <label className="flex items-center gap-2"><input type="checkbox" name="tell" defaultChecked /> {i.status === 'invited' ? 'Send the invite again with the new price' : 'Email the family the new amount'}</label>}
+                              <button className={btn}>Save price</button>
+                            </form>
+                          </details>
+                        )}
                         {['invited', 'accepted'].includes(i.status) && <form action={withdrawInvite}>{hidden}<input type="hidden" name="invite" value={i.id} /><button className="text-xs underline">Withdraw</button></form>}
                         {i.status === 'expired' && open && <form action={reinvite}>{hidden}<input type="hidden" name="invite" value={i.id} /><button className="text-xs underline" disabled={!room} aria-label={`Re-invite ${i.playerName}`}>Re-invite</button></form>}
                         </span>
@@ -171,6 +187,14 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
                     })}
                   </ul>
                 ) : <p className="text-sm text-muted">No players match.</p>}
+                <details className="border border-line p-3" data-special-price-invite>
+                  <summary className="cursor-pointer text-sm font-semibold">Special price (optional), e.g. for players who can only come some days</summary>
+                  <div className="mt-3 flex flex-wrap items-end gap-2">
+                    <label className="grid gap-1 text-xs text-muted">Price for the ticked players (AUD)<input name="price" inputMode="decimal" placeholder={inviteFee(t).toFixed(2)} className={`${input} w-32`} /></label>
+                    <label className="grid gap-1 text-xs text-muted">What it covers (the family sees this)<input name="priceNote" maxLength={120} placeholder="Saturday games only" className={`${input} w-64`} /></label>
+                  </div>
+                  <p className="mt-2 text-xs text-muted">Leave blank to charge the usual {feeText(t)}. The special price goes to every player you tick, so invite players paying the usual fee separately. You can also change a player’s price later on the Players tab.</p>
+                </details>
                 <div className="flex flex-wrap gap-2">
                   <button className={btn} disabled={!players.length || !room || !open}>Invite ticked players</button>
                   {players.some((k) => ids(k).some((x) => paidElsewhere.has(x))) && <button formAction={addNoCharge} className={btn2} disabled={!room}>Add with no extra charge</button>}
