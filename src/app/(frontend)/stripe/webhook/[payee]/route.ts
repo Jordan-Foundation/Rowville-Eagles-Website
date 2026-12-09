@@ -6,6 +6,7 @@ import { isPayee, stripeFor, webhookSecretFor } from '@/lib/stripe-accounts'
 import { activateWeeklyPlan, recordWeeklyFailed, recordWeeklyPaid, weeklyPlanEnded } from '@/academy/weekly-payments'
 import { applySubscription } from '@/academy/pdr/billing/sync'
 import { guardTrialCard } from '@/academy/pdr/billing/trial'
+import { stripeActedAlone } from '@/lib/stripe-events'
 
 /**
  * One endpoint per Stripe account:
@@ -28,6 +29,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ payee: 
     return new Response('Invalid signature', { status: 400 })
   }
 
+  // Families hear from us 9am–9pm: emails / texts from something Stripe did on its own overnight (a renewal or
+  // weekly charge, a retry, an expired checkout) wait for 9am. A family's own purchase is confirmed straight away.
+  const { sendContext } = await import('@/lib/cron-context')
+  if (stripeActedAlone(event)) return sendContext.run({ kind: 'hold', source: `stripe:${event.type}`, now: new Date() }, () => handle(payee, event))
+  return handle(payee, event)
+}
+
+async function handle(payee: 'club' | 'academy', event: Stripe.Event) {
   const p = await payload()
   if (event.type.startsWith('checkout.session.')) {
     const session = event.data.object as Stripe.Checkout.Session

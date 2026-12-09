@@ -6,7 +6,7 @@
   "crons": [
     {
       "path": "/cron/daily",
-      "schedule": "7 19 * * *"
+      "schedule": "7 23 * * *"
     },
     {
       "path": "/cron/messages",

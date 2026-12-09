@@ -115,6 +115,7 @@ import * as migration_20261207_064241_tournament_fixtures from './20261207_06424
 import * as migration_20261207_071404_invite_duplicates from './20261207_071404_invite_duplicates';
 import * as migration_20261207_081956_possible_finals from './20261207_081956_possible_finals';
 import * as migration_20261207_090416_message_delivery_status from './20261207_090416_message_delivery_status';
+import * as migration_20261208_110735_held_messages from './20261208_110735_held_messages';
 
 export const migrations = [
   {
@@ -700,6 +701,11 @@ export const migrations = [
   {
     up: migration_20261207_090416_message_delivery_status.up,
     down: migration_20261207_090416_message_delivery_status.down,
-    name: '20261207_090416_message_delivery_status'
+    name: '20261207_090416_message_delivery_status',
+  },
+  {
+    up: migration_20261208_110735_held_messages.up,
+    down: migration_20261208_110735_held_messages.down,
+    name: '20261208_110735_held_messages'
   },
 ];

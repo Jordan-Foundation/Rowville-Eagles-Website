@@ -48,6 +48,21 @@ export async function logSms(payload: Payload, o: { to: string; body: string; ki
 export async function sendSms(payload: Payload, o: { to: string | null | undefined; body: string; kind: SmsKind; optedOut?: boolean | null; userId?: number | null; statusCallback?: string }) {
   const to = toE164(o.to)
   if (!to) return { sent: false as const, reason: 'no_mobile' }
+  // Families hear from us 9am–9pm: something automatic overnight (e.g. a Stripe renewal) waits for 9am…
+  const { blockedOvernight, holdUntil } = await import('./cron-context')
+  const hold = holdUntil()
+  if (hold) {
+    const { holdMessage } = await import('./held')
+    await holdMessage(payload, 'sms', `${to}: ${o.body}`, { ...o }, hold.until, hold.source)
+    return { sent: false as const, reason: 'held_until_morning' }
+  }
+  // …and the safety net: scheduled jobs should have waited for the morning
+  const blocked = blockedOvernight()
+  if (blocked) {
+    payload.logger.error(`[sms held back] ${blocked} tried to text ${to} during quiet hours`)
+    await logSms(payload, { to, body: o.body, kind: o.kind, status: 'failed', userId: o.userId, error: 'Not sent: automatic message during quiet hours (9pm–9am)' })
+    return { sent: false as const, reason: 'quiet_hours' }
+  }
   if (o.optedOut) {
     await logSms(payload, { to, body: o.body, kind: o.kind, status: 'skipped-opted-out', userId: o.userId })
     return { sent: false as const, reason: 'opted_out' }

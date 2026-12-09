@@ -141,6 +141,14 @@ export async function snoozeAppCard(p: Payload, userId: number, now = new Date()
  */
 export async function notifyUser(p: Payload, userId: number | null | undefined, type: NotifyType, msg: { title: string; body: string; url: string; tag?: string }) {
   if (!userId) return 0
+  // No automatic phone notifications between 9pm and 9am Melbourne either (held for 9am, or not sent from a job that should have waited)
+  const quiet = await import('./cron-context')
+  const hold = quiet.holdUntil()
+  if (hold) {
+    await (await import('./held')).holdMessage(p, 'push', `User ${userId}: ${msg.title}`, { userId, type, msg }, hold.until, hold.source)
+    return 0
+  }
+  if (quiet.blockedOvernight()) return 0
   try {
     const u = await p.findByID({ collection: 'users', id: userId, depth: 0, overrideAccess: true, disableErrors: true })
     if (!u || u.notify?.[type] === false) return 0
