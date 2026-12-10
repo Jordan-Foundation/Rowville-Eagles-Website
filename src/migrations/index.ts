@@ -117,6 +117,7 @@ import * as migration_20261207_081956_possible_finals from './20261207_081956_po
 import * as migration_20261207_090416_message_delivery_status from './20261207_090416_message_delivery_status';
 import * as migration_20261208_110735_held_messages from './20261208_110735_held_messages';
 import * as migration_20261209_232405_invite_special_price from './20261209_232405_invite_special_price';
+import * as migration_20261210_024712_player_price_links from './20261210_024712_player_price_links';
 
 export const migrations = [
   {
@@ -712,6 +713,11 @@ export const migrations = [
   {
     up: migration_20261209_232405_invite_special_price.up,
     down: migration_20261209_232405_invite_special_price.down,
-    name: '20261209_232405_invite_special_price'
+    name: '20261209_232405_invite_special_price',
+  },
+  {
+    up: migration_20261210_024712_player_price_links.up,
+    down: migration_20261210_024712_player_price_links.down,
+    name: '20261210_024712_player_price_links'
   },
 ];

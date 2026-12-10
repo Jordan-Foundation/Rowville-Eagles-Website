@@ -45,6 +45,27 @@ export const TournamentSquads: CollectionConfig = {
       { name: 'joinOpen', label: 'Join link on', type: 'checkbox', defaultValue: false, admin: { description: 'Families with the link can add their player (until the squad is full or the RSVP deadline)' } },
       { name: 'joinToken', type: 'text', unique: true, index: true, admin: { hidden: true } },
     ] },
+    {
+      name: 'priceLinks', label: 'Special price links (one player each)', type: 'array',
+      admin: { readOnly: true, description: 'A personal link for one player at a special price (e.g. some days only). The family opens it, adds their details (no account needed) and pays. Works once. Managed on the team’s Invite tab.' },
+      fields: [
+        { name: 'token', type: 'text', required: true, index: true, admin: { hidden: true } },
+        { type: 'row', fields: [
+          { name: 'firstName', label: 'Player first name', type: 'text', required: true },
+          { name: 'lastName', label: 'Player last name', type: 'text', required: true },
+        ] },
+        { type: 'row', fields: [
+          { name: 'price', label: 'Price (AUD)', type: 'number', required: true, min: 0 },
+          { name: 'priceNote', label: 'What it covers', type: 'text' },
+          { name: 'open', label: 'Link on', type: 'checkbox', defaultValue: true },
+        ] },
+        { type: 'row', fields: [
+          { name: 'email', label: 'Sent to (email)', type: 'text' },
+          { name: 'mobile', label: 'Sent to (mobile)', type: 'text' },
+          { name: 'sentAt', type: 'date' },
+        ] },
+      ],
+    },
     { name: 'removedAt', label: 'Deleted', type: 'date', admin: { readOnly: true, description: 'Deleted by Management (kept only for its old declined / withdrawn invites)' } },
   ],
 }
@@ -95,6 +116,7 @@ export const TournamentInvites: CollectionConfig = {
       { name: 'price', label: 'Special price (AUD)', type: 'number', min: 0, admin: { readOnly: true, description: 'Blank = the tournament fee. E.g. for a player coming to only some days. Change it on the team’s Players tab.' } },
       { name: 'priceNote', label: 'What the special price covers', type: 'text', admin: { readOnly: true, description: 'Shown to the family, e.g. “Saturday games only”' } },
     ] },
+    { name: 'joinLink', label: 'Joined from special price link', type: 'text', index: true, admin: { readOnly: true, hidden: true } },
     { name: 'invitedBy', type: 'relationship', relationTo: 'users', admin: { readOnly: true } },
   ],
 }

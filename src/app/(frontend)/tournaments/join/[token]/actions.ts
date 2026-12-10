@@ -5,7 +5,7 @@ import { payload } from '@/lib/payload'
 import { currentUser } from '@/lib/auth'
 import { rateLimit } from '@/lib/form-guard'
 import { ensureAccount, findOrCreateParticipant } from '@/lib/accounts'
-import { joinSquad, squadByJoinToken, TournamentError, yearAllowed } from '@/tournaments/service'
+import { joinSquad, squadByJoinToken, TournamentError, USED_LINK, yearAllowed } from '@/tournaments/service'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MOBILE = /^(\+?61|0)4\d{8}$/
@@ -44,8 +44,8 @@ export async function joinAction(fd: FormData) {
     const found = await squadByJoinToken(p, token)
     if (!found) fail('This join link has been turned off.')
     if (found!.closed) fail('The RSVP deadline for this tournament has passed.')
-    if (found!.room <= 0) fail(`Sorry — ${found!.s.name} is full.`)
-    if (!yearAllowed(found!.s.birthYears, kid.dateOfBirth)) fail(`${found!.s.name} is for players born in ${(found!.s.birthYears ?? []).join(' or ')}.`)
+    if (found!.room <= 0) fail(found!.usedUp ? USED_LINK : `Sorry — ${found!.s.name} is full.`)
+    if (!found!.link && !yearAllowed(found!.s.birthYears, kid.dateOfBirth)) fail(`${found!.s.name} is for players born in ${(found!.s.birthYears ?? []).join(' or ')}.`)
     // An existing account must log in first, so nobody can add a player to someone else's family
     const { totalDocs } = await p.count({ collection: 'users', where: { email: { equals: email } }, overrideAccess: true })
     if (totalDocs) fail('That email already has an account — log in (or use “Email me a login link”) to choose your player.')
