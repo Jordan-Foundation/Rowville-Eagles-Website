@@ -136,6 +136,45 @@ export async function reinvite(fd: FormData) {
   go(back, 'done', msg)
 }
 
+/** A personal special price link for one player (e.g. no account yet, coming only some days); sent if an email / mobile is given. */
+export async function priceLinkAction(fd: FormData) {
+  const tid = Number(fd.get('tournament'))
+  const squad = Number(fd.get('squad'))
+  const back = teamPath(tid, squad, 'invite')
+  if (!(await managementOrNull())) go(back, 'error', 'Management only.')
+  const price = priceOf(fd, 'price')
+  if (price === null || Number.isNaN(price)) go(back, 'error', 'Enter the price in dollars, e.g. 60.')
+  let msg = ''
+  try {
+    const { addPriceLink } = await import('@/tournaments/service')
+    const r = await addPriceLink(await payload(), squad, { firstName: s(fd, 'firstName'), lastName: s(fd, 'lastName'), price: price!, priceNote: s(fd, 'priceNote'), email: s(fd, 'email'), mobile: s(fd, 'mobile') })
+    msg = `Link made for ${s(fd, 'firstName')} ${s(fd, 'lastName')} ($${price!.toFixed(2)}).${r.sent.length ? ` Sent by ${r.sent.join(' and ')}.` : ' Copy it below and send it to the family.'}`
+  } catch (e) {
+    if (!(e instanceof TournamentError)) throw e
+    go(back, 'error', e.message)
+  }
+  revalidatePath(tournamentPath(tid), 'layout')
+  go(back, 'done', msg)
+}
+
+/** Turn a player's special price link off (or back on). */
+export async function priceLinkOpenAction(fd: FormData) {
+  const tid = Number(fd.get('tournament'))
+  const squad = Number(fd.get('squad'))
+  const back = teamPath(tid, squad, 'invite')
+  if (!(await managementOrNull())) go(back, 'error', 'Management only.')
+  const open = s(fd, 'open') === 'on'
+  try {
+    const { setPriceLinkOpen } = await import('@/tournaments/service')
+    await setPriceLinkOpen(await payload(), squad, s(fd, 'token'), open)
+  } catch (e) {
+    if (!(e instanceof TournamentError)) throw e
+    go(back, 'error', e.message)
+  }
+  revalidatePath(tournamentPath(tid), 'layout')
+  go(back, 'done', open ? `${s(fd, 'name')}’s link is back on.` : `${s(fd, 'name')}’s link is off. It no longer works.`)
+}
+
 /** Give one player a special price (or put them back on the usual fee). */
 export async function setPrice(fd: FormData) {
   const tid = Number(fd.get('tournament'))

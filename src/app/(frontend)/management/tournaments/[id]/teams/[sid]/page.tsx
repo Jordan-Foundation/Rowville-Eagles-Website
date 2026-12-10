@@ -11,7 +11,7 @@ import { DownloadCsv } from '@/components/management/DownloadCsv'
 import { ClearPossibleFinals, FixtureForm, FixtureTools, NoticeForm } from '@/app/(frontend)/teams/[slug]/TeamForms'
 import { PossibleBadge } from '@/components/fixtures/PossibleBadge'
 import { FixtureImport } from '../../../FixtureImport'
-import { addNoCharge, createTeamPage, deleteSquad, invite, joinLinkAction, movePlayers, reinvite, setPrice, updateSquad, withdrawInvite } from '../../../actions'
+import { addNoCharge, createTeamPage, deleteSquad, invite, joinLinkAction, movePlayers, priceLinkAction, priceLinkOpenAction, reinvite, setPrice, updateSquad, withdrawInvite } from '../../../actions'
 import { loadTournament, relId, whenText } from '../../../data'
 import { TEAM_TABS, contactPath, fixturesPath, tabOf, teamPath, tournamentPath } from '../../../paths'
 import { inviteIssues } from '@/tournaments/contact'
@@ -108,7 +108,7 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
                       <td className="px-3 py-2">{ACTIVE.includes(i.status) && others.length > 0 && <input type="checkbox" name="invite" value={i.id} form="move-form" aria-label={`Tick ${i.playerName} to move`} />}</td>
                       <td className="px-3 py-2">{i.playerName}{alsoIn.has(relId(i.participant)!) && <span className="block text-xs text-muted" data-also-in>Also in {alsoIn.get(relId(i.participant)!)!.join(', ')}</span>}</td>
                       <td className="px-3 py-2">{i.birthYear ?? ''}</td>
-                      <td className="px-3 py-2">{LABEL[i.status] ?? i.status}{i.reminderAt && i.status === 'invited' ? ' · reminded' : ''}{i.paidAt && i.status === 'paid' ? <span className="text-xs text-muted"> · {formatDate(i.paidAt, { day: 'numeric', month: 'short' })}</span> : null}{i.feeNote && <span className="block text-xs text-muted" data-fee-note>{i.feeNote}</span>}{i.price != null && !i.feeNote && <span className="block text-xs text-muted" data-special-price>Special price {feeText(t, i)}</span>}</td>
+                      <td className="px-3 py-2">{LABEL[i.status] ?? i.status}{i.reminderAt && i.status === 'invited' ? ' · reminded' : ''}{i.paidAt && i.status === 'paid' ? <span className="text-xs text-muted"> · {formatDate(i.paidAt, { day: 'numeric', month: 'short' })}</span> : null}{i.feeNote && <span className="block text-xs text-muted" data-fee-note>{i.feeNote}</span>}{i.price != null && !i.feeNote && <span className="block text-xs text-muted" data-special-price>Special price {feeText(t, i)}{i.joinLink ? ' · from their own link' : ''}</span>}</td>
                       <td className="px-3 py-2 text-right">
                         <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
                         {issues.has(i.id) && <Link href={contactPath(t.id, s.id, i.id)} data-comms-warning className="inline-flex items-center gap-1 border border-amber-400/70 bg-amber-400/10 px-1.5 py-0.5 text-xs font-semibold text-amber-200" title={issues.get(i.id)!.map((x) => x.text).join('\n')} aria-label={`${i.playerName}: something didn’t get through. ${issues.get(i.id)!.map((x) => x.text).join('. ')}`}><span aria-hidden>⚠</span> Didn’t get through</Link>}
@@ -203,7 +203,8 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
                 {!open && <p className="text-xs text-muted">The RSVP deadline has passed. Move it later in Tournament details to invite more players.</p>}
               </form>
             </div>
-            <aside className="space-y-3 self-start border border-line p-4" data-join-link={s.joinOpen ? 'on' : 'off'}>
+            <div className="space-y-6 self-start">
+            <aside className="space-y-3 border border-line p-4" data-join-link={s.joinOpen ? 'on' : 'off'}>
               <h2 className="font-semibold">Join link</h2>
               <p className="text-sm text-muted">Share it with a group (e.g. a team chat). Families open it, choose their player and take a place{t.fee ? ` (paying the $${t.fee.toFixed(2)} fee)` : ''}, until the team is full or the RSVP deadline.{(s.birthYears ?? []).length ? ` Only players born in ${(s.birthYears ?? []).join(' or ')} can join.` : ''}</p>
               {s.joinOpen && s.joinToken ? (
@@ -215,6 +216,42 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
                 <form action={joinLinkAction}>{hidden}<input type="hidden" name="open" value="on" /><button className={btn}>{s.joinToken ? 'Turn the link back on' : 'Create join link'}</button></form>
               )}
             </aside>
+            <aside className="space-y-3 border border-line p-4" aria-label="Special price links" data-price-links>
+              <h2 className="font-semibold">Special price link for one player</h2>
+              <p className="text-sm text-muted">For a player who isn’t in the system yet (no account), e.g. coming only some days. The family opens their link, adds their details and pays your price. Each link works once.</p>
+              {(s.priceLinks ?? []).length > 0 && (
+                <ul className="divide-y divide-line border-y border-line text-sm">
+                  {(s.priceLinks ?? []).map((l) => {
+                    const used = inTeam(s).find((i) => i.joinLink === l.token && ACTIVE.includes(i.status))
+                    const name = `${l.firstName} ${l.lastName}`
+                    return (
+                      <li key={l.token} className="space-y-2 py-3" data-price-link={name} data-link-state={used ? 'used' : l.open ? 'open' : 'off'}>
+                        <p><strong>{name}</strong> · {feeText(t, l)}</p>
+                        <p className="text-xs text-muted">{used ? `Used: ${used.playerName} · ${LABEL[used.status] ?? used.status}` : l.open ? `Not used yet${l.sentAt ? ` · sent to ${[l.email, l.mobile].filter(Boolean).join(' and ')} on ${formatDate(l.sentAt, { day: 'numeric', month: 'short' })}` : ''}` : 'Turned off'}</p>
+                        {!used && l.open && <CopyText value={joinUrl(l.token)} />}
+                        {!used && <form action={priceLinkOpenAction}>{hidden}<input type="hidden" name="token" value={l.token} /><input type="hidden" name="name" value={name} />{l.open ? <button className="text-xs underline">Turn this link off</button> : <><input type="hidden" name="open" value="on" /><button className="text-xs underline">Turn it back on</button></>}</form>}
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+              {open && room > 0 ? (
+                <form action={priceLinkAction} className="grid gap-2 text-xs" aria-label="Make a special price link">
+                  {hidden}
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="grid gap-1 text-muted">Player first name<input name="firstName" required className={`${input} w-full min-w-0`} /></label>
+                    <label className="grid gap-1 text-muted">Player last name<input name="lastName" required className={`${input} w-full min-w-0`} /></label>
+                  </div>
+                  <label className="grid gap-1 text-muted">Price (AUD)<input name="price" required inputMode="decimal" placeholder={inviteFee(t).toFixed(2)} className={`${input} w-full min-w-0`} /></label>
+                  <label className="grid gap-1 text-muted">What it covers (the family sees this)<input name="priceNote" maxLength={120} placeholder="Saturday games only" className={`${input} w-full min-w-0`} /></label>
+                  <p className="text-muted">Send it to (optional; or copy the link and send it yourself):</p>
+                  <label className="grid gap-1 text-muted">Parent’s email<input name="email" type="email" className={`${input} w-full min-w-0`} /></label>
+                  <label className="grid gap-1 text-muted">Parent’s mobile<input name="mobile" type="tel" placeholder="0412 345 678" className={`${input} w-full min-w-0`} /></label>
+                  <button className={btn}>Make the link</button>
+                </form>
+              ) : <p className="text-xs text-muted">{!open ? 'The RSVP deadline has passed. Move it later in Tournament details to make a link.' : `${s.name} is full.`}</p>}
+            </aside>
+            </div>
           </section>
         )
       })()}

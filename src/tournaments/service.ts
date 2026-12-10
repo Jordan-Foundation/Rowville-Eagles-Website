@@ -383,13 +383,76 @@ export async function setJoinLink(p: Payload, squadId: number, open: boolean) {
 }
 
 /** The squad behind a join link (null if the link doesn't exist or has been turned off). */
+export type PriceLink = NonNullable<TournamentSquad['priceLinks']>[number]
+
+/** Places taken through a special price link (waiting, accepted or confirmed). */
+export const linkUses = (token: string, invites: Pick<TournamentInvite, 'joinLink' | 'status'>[]) => invites.filter((i) => i.joinLink === token && ['invited', 'accepted', 'paid'].includes(i.status)).length
+
+/**
+ * The squad behind a join link: its own join link (the tournament fee), or one of its special price links
+ * (`link`: one named player at that price, used once). `room` is the places that can still be taken from this link.
+ */
 export async function squadByJoinToken(p: Payload, token: string) {
   if (!/^[A-Za-z0-9_-]{10,40}$/.test(token)) return null
-  const s = (await p.find({ ...q, collection: 'tournament-squads', where: { joinToken: { equals: token } }, limit: 1, depth: 0, pagination: false })).docs[0] as TournamentSquad | undefined
-  if (!s || !s.joinOpen) return null
+  let link: PriceLink | null = null
+  let s = (await p.find({ ...q, collection: 'tournament-squads', where: { joinToken: { equals: token } }, limit: 1, depth: 0, pagination: false })).docs[0] as TournamentSquad | undefined
+  if (s) {
+    if (!s.joinOpen) return null
+  } else {
+    s = (await p.find({ ...q, collection: 'tournament-squads', where: { 'priceLinks.token': { equals: token } }, limit: 1, depth: 0, pagination: false })).docs[0] as TournamentSquad | undefined
+    link = s?.priceLinks?.find((l) => l.token === token) ?? null
+    if (!s || !link || !link.open || s.removedAt) return null
+  }
   const t = (await p.findByID({ ...q, collection: 'rfa-tournaments', id: rel(s.tournament)!, depth: 0 })) as RfaTournament
   const { docs: list } = await p.find({ ...q, collection: 'tournament-invites', where: { squad: { equals: s.id } }, limit: 500, depth: 0, pagination: false })
-  return { s, t, list, room: openPlaces(squadLimit(t, s), list), closed: new Date(t.rsvpDeadline) < new Date() }
+  const linkLeft = link ? Math.max(0, 1 - linkUses(token, list)) : Infinity
+  return { s, t, list, link, usedUp: Boolean(link) && linkLeft <= 0, room: Math.min(openPlaces(squadLimit(t, s), list), linkLeft), closed: new Date(t.rsvpDeadline) < new Date() }
+}
+
+export const USED_LINK = 'This link has already been used to take a place. Contact the Academy if you think that’s a mistake.'
+const fullText = (found: { usedUp: boolean; s: Pick<TournamentSquad, 'name'> }) => (found.usedUp ? USED_LINK : `Sorry — ${found.s.name} is full.`)
+
+/** The message that goes with a player's special price link. */
+export function priceLinkSms(o: { first: string; squad: string; tournament: string; when: string; fee: string; replyBy: string; url: string }) {
+  return plain(`Foundation Academy: ${o.first} is invited to play for us in ${o.squad} at ${o.tournament} (${o.when}) for ${o.fee}. To take the place and pay, use this link by ${o.replyBy}: ${o.url}`)
+}
+
+/**
+ * A personal link for one player at a special price (e.g. a player with no account, coming only some days).
+ * The family opens it, adds their details and pays; it works once. With an email and/or mobile, it's sent to them now.
+ */
+export async function addPriceLink(p: Payload, squadId: number, o: { firstName: string; lastName: string; price: number; priceNote?: string | null; email?: string | null; mobile?: string | null }) {
+  const firstName = o.firstName.trim().slice(0, 60)
+  const lastName = o.lastName.trim().slice(0, 60)
+  if (!firstName || !lastName) throw new TournamentError('Enter the player’s first and last name.')
+  if (!Number.isFinite(o.price) || o.price < 0 || o.price > 10000) throw new TournamentError('Enter the price in dollars, e.g. 60.')
+  const email = o.email?.trim().toLowerCase() || null
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new TournamentError('That email doesn’t look right.')
+  const mobile = o.mobile?.trim() ? toE164(o.mobile) : null
+  if (o.mobile?.trim() && !mobile) throw new TournamentError('Enter an Australian mobile number, e.g. 0412 345 678.')
+  const s = (await p.findByID({ ...q, collection: 'tournament-squads', id: squadId })) as TournamentSquad
+  const t = (await p.findByID({ ...q, collection: 'rfa-tournaments', id: rel(s.tournament)! })) as RfaTournament
+  if (new Date(t.rsvpDeadline) < new Date()) throw new TournamentError('The RSVP deadline has passed — move it later first.')
+  const token = randomBytes(12).toString('base64url')
+  const link = { token, firstName, lastName, price: Math.round(o.price * 100) / 100, priceNote: o.priceNote?.trim().slice(0, 120) || null, open: true, email, mobile, sentAt: email || mobile ? new Date().toISOString() : null }
+  await p.update({ ...q, collection: 'tournament-squads', id: squadId, data: { priceLinks: [...(s.priceLinks ?? []), link] } })
+  const url = joinUrl(token)
+  const fee = feeText(t, link)
+  const replyBy = formatDate(t.rsvpDeadline, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })
+  if (email) {
+    await sendEmail(p, { to: email, subject: `${firstName} is invited to ${t.name}`, sender: 'academy', html: emailLayout('academy', [{ heading: `${firstName} is invited to ${t.name}`, intro: `We’d love ${esc(firstName)} to play for the Rowville Foundation Academy in <strong>${esc(s.name)}</strong> at ${esc(t.name)}. Use the button below to take the place and pay by ${esc(replyBy)}. You don’t need an account: just add your details.`, rows: detailRows(t, s, link), cta: { label: link.price ? `Take the place & pay $${link.price.toFixed(2)}` : 'Take the place', href: url } }]) }).catch((e) => p.logger.error({ err: e, msg: `Special price link email (squad ${squadId}) failed` }))
+  }
+  if (mobile) {
+    await sendSms(p, { to: mobile, body: priceLinkSms({ first: firstName, squad: s.name, tournament: t.name, when: smsWhen(t), fee: plain(fee), replyBy: `${formatDate(t.rsvpDeadline, { weekday: 'short', day: 'numeric', month: 'short' })} ${timeWord(new Date(t.rsvpDeadline))}`, url }), kind: 'service' }).catch((e) => p.logger.error({ err: e, msg: `Special price link text (squad ${squadId}) failed` }))
+  }
+  return { token, url, sent: [email && 'email', mobile && 'text'].filter(Boolean) as string[] }
+}
+
+/** Turn a special price link off (it stops working) or back on. */
+export async function setPriceLinkOpen(p: Payload, squadId: number, token: string, open: boolean) {
+  const s = (await p.findByID({ ...q, collection: 'tournament-squads', id: squadId })) as TournamentSquad
+  if (!(s.priceLinks ?? []).some((l) => l.token === token)) throw new TournamentError('That link isn’t on this team.')
+  await p.update({ ...q, collection: 'tournament-squads', id: squadId, data: { priceLinks: (s.priceLinks ?? []).map((l) => (l.token === token ? { ...l, open } : l)) } })
 }
 
 /** Pure: is this player's birth year allowed in the squad? (No years set = any.) */
@@ -407,17 +470,22 @@ export const yearAllowed = (years: (number | null | undefined)[] | null | undefi
 export async function joinSquad(p: Payload, token: string, participantId: number, accountId: number): Promise<{ to: string; status: TournamentInvite['status'] }> {
   const found = await squadByJoinToken(p, token)
   if (!found) throw new TournamentError('This join link has been turned off.')
-  const { s, t, list, room, closed } = found
+  const { s, t, list, room, closed, link } = found
   if (closed) throw new TournamentError('The RSVP deadline for this tournament has passed.')
   const kid = (await p.findByID({ ...q, collection: 'participants', id: participantId, depth: 0, disableErrors: true })) as Participant | null
   if (!kid || rel(kid.account) !== accountId) throw new TournamentError('Choose one of your players.')
-  if (!yearAllowed(s.birthYears, kid.dateOfBirth)) throw new TournamentError(`${s.name} is for players born in ${(s.birthYears ?? []).join(' or ')}.`)
+  // (A player's own special price link: Management already chose them, so their year isn't checked)
+  if (!link && !yearAllowed(s.birthYears, kid.dateOfBirth)) throw new TournamentError(`${s.name} is for players born in ${(s.birthYears ?? []).join(' or ')}.`)
   const mine = list.find((i) => rel(i.participant) === kid.id)
   if (mine && ['accepted', 'paid'].includes(mine.status)) return { to: `/tournaments/invite/${mine.token}`, status: mine.status }
-  if (!mine && room <= 0) throw new TournamentError(`Sorry — ${s.name} is full.`)
+  if (!mine && room <= 0) throw new TournamentError(fullText(found))
+  if (mine && found.usedUp) throw new TournamentError(fullText(found))
+  // From a special price link: the place is at that price, and counts towards the link's places
+  const priced = link ? { price: link.price, priceNote: link.priceNote || null, joinLink: token } : {}
   const inv = mine
-    ? await p.update({ ...q, collection: 'tournament-invites', id: mine.id, data: { status: 'invited', invitedAt: new Date().toISOString() } })
-    : await p.create({ ...q, collection: 'tournament-invites', data: { tournament: t.id, squad: s.id, participant: kid.id, account: accountId, playerName: `${kid.firstName} ${kid.lastName}`, birthYear: birthYearOf(kid.dateOfBirth), status: 'invited', token: randomBytes(18).toString('base64url'), invitedAt: new Date().toISOString() } })
+    ? await p.update({ ...q, collection: 'tournament-invites', id: mine.id, data: { status: 'invited', invitedAt: new Date().toISOString(), ...priced } })
+    : await p.create({ ...q, collection: 'tournament-invites', data: { tournament: t.id, squad: s.id, participant: kid.id, account: accountId, playerName: `${kid.firstName} ${kid.lastName}`, birthYear: birthYearOf(kid.dateOfBirth), status: 'invited', token: randomBytes(18).toString('base64url'), invitedAt: new Date().toISOString(), ...priced } })
+  const fee = inviteFee(t, inv)
   try {
     const r = await respond(p, inv.token, 'accept')
     // Confirmation email (with the payment link if there's a fee, and an account link for new families)
@@ -432,14 +500,14 @@ export async function joinSquad(p: Payload, token: string, participantId: number
       to: u.email,
       subject: paid ? `${first}’s place in ${s.name} is confirmed — ${t.name}` : `${first} has joined ${s.name} — pay to confirm`,
       html: emailLayout('academy', [
-        { ...(paid && teamSlug ? { after: `<a href="${siteUrl()}/teams/${teamSlug}">Open the team page</a> — notices, fixtures and Team Chat from the coach.` } : {}), heading: paid ? `${first} is in ${s.name}` : `${first} has joined ${s.name}`, intro: paid ? `Thanks for joining from the squad link — ${first}’s place at <strong>${t.name}</strong> is confirmed.` : `Thanks for joining from the squad link. ${first}’s place at <strong>${t.name}</strong> is confirmed once the $${(t.fee ?? 0).toFixed(2)} fee is paid.`, rows: detailRows(t, s), ...(r.payUrl ? { cta: { label: `Pay $${(t.fee ?? 0).toFixed(2)}`, href: `${siteUrl()}${r.payUrl}` } } : {}) },
+        { ...(paid && teamSlug ? { after: `<a href="${siteUrl()}/teams/${teamSlug}">Open the team page</a> — notices, fixtures and Team Chat from the coach.` } : {}), heading: paid ? `${first} is in ${s.name}` : `${first} has joined ${s.name}`, intro: paid ? `Thanks for joining from the squad link — ${first}’s place at <strong>${t.name}</strong> is confirmed.` : `Thanks for joining from the squad link. ${first}’s place at <strong>${t.name}</strong> is confirmed once the $${fee.toFixed(2)} fee is paid.`, rows: detailRows(t, s, inv), ...(r.payUrl ? { cta: { label: `Pay $${fee.toFixed(2)}`, href: `${siteUrl()}${r.payUrl}` } } : {}) },
         ...(u.activated ? [] : [{ heading: 'Your family account', intro: 'Set up your account to see the tournament details, your payments and your player in one place.', cta: acct }]),
       ]),
       sender: 'academy',
       userId: u.id,
     }).catch((e) => p.logger.error({ err: e, msg: `Tournament join email ${inv.id} failed` }))
     const { record } = await import('../staff-feed/service')
-    await record(p, `tournament-join:${inv.id}`, { kind: 'booking', title: `${kid.firstName} ${kid.lastName} joined ${s.name} (${t.name}) from the join link`, detail: r.status === 'paid' ? 'Place confirmed' : 'Fee to pay to confirm', href: `/management/tournaments/${t.id}/teams/${s.id}` }).catch(() => null)
+    await record(p, `tournament-join:${inv.id}`, { kind: 'booking', title: `${kid.firstName} ${kid.lastName} joined ${s.name} (${t.name}) from ${link ? `a special price link (${feeText(t, inv)})` : 'the join link'}`, detail: r.status === 'paid' ? 'Place confirmed' : 'Fee to pay to confirm', href: `/management/tournaments/${t.id}/teams/${s.id}` }).catch(() => null)
     return { to: r.payUrl ?? `/tournaments/invite/${inv.token}?done=${r.status}`, status: r.status }
   } catch (e) {
     // Couldn't take the place (e.g. it filled up a moment ago): don't leave a half-made invite holding a place

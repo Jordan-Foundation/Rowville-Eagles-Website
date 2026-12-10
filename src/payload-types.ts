@@ -3623,6 +3623,23 @@ export interface TournamentSquad {
   joinOpen?: boolean | null;
   joinToken?: string | null;
   /**
+   * A personal link for one player at a special price (e.g. some days only). The family opens it, adds their details (no account needed) and pays. Works once. Managed on the team’s Invite tab.
+   */
+  priceLinks?:
+    | {
+        token: string;
+        firstName: string;
+        lastName: string;
+        price: number;
+        priceNote?: string | null;
+        open?: boolean | null;
+        email?: string | null;
+        mobile?: string | null;
+        sentAt?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
    * Deleted by Management (kept only for its old declined / withdrawn invites)
    */
   removedAt?: string | null;
@@ -3660,6 +3677,7 @@ export interface TournamentInvite {
    * Shown to the family, e.g. “Saturday games only”
    */
   priceNote?: string | null;
+  joinLink?: string | null;
   invitedBy?: (number | null) | User;
   updatedAt: string;
   createdAt: string;
@@ -6847,6 +6865,20 @@ export interface TournamentSquadsSelect<T extends boolean = true> {
   team?: T;
   joinOpen?: T;
   joinToken?: T;
+  priceLinks?:
+    | T
+    | {
+        token?: T;
+        firstName?: T;
+        lastName?: T;
+        price?: T;
+        priceNote?: T;
+        open?: T;
+        email?: T;
+        mobile?: T;
+        sentAt?: T;
+        id?: T;
+      };
   removedAt?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -6872,6 +6904,7 @@ export interface TournamentInvitesSelect<T extends boolean = true> {
   feeNote?: T;
   price?: T;
   priceNote?: T;
+  joinLink?: T;
   invitedBy?: T;
   updatedAt?: T;
   createdAt?: T;
