@@ -11,7 +11,10 @@ import { DownloadCsv } from '@/components/management/DownloadCsv'
 import { ClearPossibleFinals, FixtureForm, FixtureTools, NoticeForm } from '@/app/(frontend)/teams/[slug]/TeamForms'
 import { PossibleBadge } from '@/components/fixtures/PossibleBadge'
 import { FixtureImport } from '../../../FixtureImport'
-import { addNoCharge, createTeamPage, deleteSquad, invite, joinLinkAction, movePlayers, priceLinkAction, priceLinkOpenAction, reinvite, setPrice, updateSquad, withdrawInvite } from '../../../actions'
+import { addNoCharge, createTeamPage, deleteSquad, invite, joinLinkAction, movePlayers, priceLinkAction, priceLinkOpenAction, reinvite, sendFirstGamesAction, setPrice, updateSquad, withdrawInvite } from '../../../actions'
+import { confirmedFamilies, firstGames, firstGamesSms, gameLine } from '@/tournaments/first-games'
+import { isQuietHour } from '@/lib/cron-context'
+import { siteUrl } from '@/lib/payments'
 import { loadTournament, relId, whenText } from '../../../data'
 import { TEAM_TABS, contactPath, fixturesPath, tabOf, teamPath, tournamentPath } from '../../../paths'
 import { inviteIssues } from '@/tournaments/contact'
@@ -262,6 +265,40 @@ export default async function TournamentTeamPage({ params, searchParams }: { par
             <p className="text-sm text-muted">Games go on the team page for families and coaches, who can add them to their phone calendars.</p>
             <Link href={fixturesPath(t.id)} className="text-sm underline" data-all-fixtures>All fixtures for {t.name}</Link>
           </div>
+          {(() => {
+            // Send the first day's games to every confirmed family (email + text + app notification)
+            const fg = team ? firstGames(team.fixtures) : null
+            const families = confirmedFamilies(list).size
+            const quiet = isQuietHour(new Date())
+            return (
+              <div className="border border-line p-4" data-first-games>
+                <h2 className="font-semibold">Send the first games to families</h2>
+                {!fg ? (
+                  <p className="mt-1 text-sm text-muted">Once the fixtures are on the team page, you can send every confirmed family their first games by email, text and app notification.</p>
+                ) : (
+                  <form action={sendFirstGamesAction} className="mt-3 space-y-3">
+                    {hidden}
+                    {s.firstGamesSentAt && <input type="hidden" name="sent" value="1" />}
+                    <div className="border border-line p-3 text-sm" data-first-games-preview>
+                      <p className="font-semibold">{fg.label}{t.arrivalTime ? <span className="font-normal text-muted"> · {t.arrivalTime}</span> : null}</p>
+                      <ul className="mt-1 space-y-0.5">{fg.games.map((g, n) => <li key={n}>{gameLine(g)}</li>)}</ul>
+                    </div>
+                    <p className="text-sm text-muted">Goes to the {families} confirmed famil{families === 1 ? 'y' : 'ies'} (parents and second logins). The email links to the team page and to a short guide on using the team page (fixtures, messages, Team Chat) and adding the app for notifications. <Link href="/tournaments/team-guide" className="underline" target="_blank">See the guide</Link></p>
+                    <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+                      <label className="flex items-center gap-2"><input type="checkbox" name="email" defaultChecked /> Email</label>
+                      <label className="flex items-center gap-2"><input type="checkbox" name="sms" defaultChecked /> Text</label>
+                      <label className="flex items-center gap-2"><input type="checkbox" name="push" defaultChecked /> App notification</label>
+                    </div>
+                    <label className="grid gap-1 text-xs text-muted">Anything to add to the email (optional)<textarea name="note" rows={2} maxLength={600} placeholder="e.g. Please wear the white kit for the first game" className={`${input} py-2`} /></label>
+                    <details className="text-xs text-muted"><summary className="cursor-pointer">The text message</summary><p className="mt-2 whitespace-pre-wrap border border-line p-2" data-first-games-sms>{firstGamesSms({ team: s.name, day: fg.short, games: fg.games, arrive: t.arrivalTime, url: `${siteUrl()}/teams/${team!.slug}` })}</p></details>
+                    {s.firstGamesSentAt && <p className="text-sm" data-first-games-sent>Sent {formatDate(s.firstGamesSentAt, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} to {s.firstGamesSent}. <label className="ml-2 inline-flex items-center gap-2"><input type="checkbox" name="again" /> Send again</label></p>}
+                    {quiet && <p className="text-xs text-amber-200" data-first-games-quiet>It’s between 9pm and 9am, so these will be held and go out at 9am.</p>}
+                    <button className={btn} disabled={!families}>{families ? `Send to ${families} famil${families === 1 ? 'y' : 'ies'}` : 'No confirmed players yet'}</button>
+                  </form>
+                )}
+              </div>
+            )
+          })()}
           <div className="border border-line p-4">
             <h2 className="mb-3 font-semibold">Upload fixtures from Excel</h2>
             <FixtureImport tournament={t.id} squad={s.id} existing={(team?.fixtures ?? []).length} />

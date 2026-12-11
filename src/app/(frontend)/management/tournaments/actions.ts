@@ -175,6 +175,26 @@ export async function priceLinkOpenAction(fd: FormData) {
   go(back, 'done', open ? `${s(fd, 'name')}’s link is back on.` : `${s(fd, 'name')}’s link is off. It no longer works.`)
 }
 
+/** Email / text / app-notify every confirmed family the team's first games (held until 9am overnight). */
+export async function sendFirstGamesAction(fd: FormData) {
+  const tid = Number(fd.get('tournament'))
+  const squad = Number(fd.get('squad'))
+  const back = teamPath(tid, squad, 'fixtures')
+  if (!(await managementOrNull())) go(back, 'error', 'Management only.')
+  if (s(fd, 'sent') && s(fd, 'again') !== 'on') go(back, 'error', 'These have already been sent. Tick “Send again” to send them again.')
+  let msg = ''
+  try {
+    const { sendFirstGames } = await import('@/tournaments/first-games')
+    const r = await sendFirstGames(await payload(), squad, { email: s(fd, 'email') === 'on', sms: s(fd, 'sms') === 'on', push: s(fd, 'push') === 'on', note: s(fd, 'note') })
+    msg = r.held ? `It’s between 9pm and 9am, so the first games will go to ${r.summary.replace(' (held until 9am)', '')} at 9am.` : `First games sent to ${r.summary}.`
+  } catch (e) {
+    if (!(e instanceof TournamentError)) throw e
+    go(back, 'error', e.message)
+  }
+  revalidatePath(tournamentPath(tid), 'layout')
+  go(back, 'done', msg)
+}
+
 /** Give one player a special price (or put them back on the usual fee). */
 export async function setPrice(fd: FormData) {
   const tid = Number(fd.get('tournament'))

@@ -66,6 +66,10 @@ export const TournamentSquads: CollectionConfig = {
         ] },
       ],
     },
+    { type: 'row', fields: [
+      { name: 'firstGamesSentAt', label: 'First games sent', type: 'date', admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } } },
+      { name: 'firstGamesSent', label: 'First games sent to', type: 'text', admin: { readOnly: true } },
+    ] },
     { name: 'removedAt', label: 'Deleted', type: 'date', admin: { readOnly: true, description: 'Deleted by Management (kept only for its old declined / withdrawn invites)' } },
   ],
 }

@@ -118,6 +118,7 @@ import * as migration_20261207_090416_message_delivery_status from './20261207_0
 import * as migration_20261208_110735_held_messages from './20261208_110735_held_messages';
 import * as migration_20261209_232405_invite_special_price from './20261209_232405_invite_special_price';
 import * as migration_20261210_024712_player_price_links from './20261210_024712_player_price_links';
+import * as migration_20261211_043350_first_games_sent from './20261211_043350_first_games_sent';
 
 export const migrations = [
   {
@@ -718,6 +719,11 @@ export const migrations = [
   {
     up: migration_20261210_024712_player_price_links.up,
     down: migration_20261210_024712_player_price_links.down,
-    name: '20261210_024712_player_price_links'
+    name: '20261210_024712_player_price_links',
+  },
+  {
+    up: migration_20261211_043350_first_games_sent.up,
+    down: migration_20261211_043350_first_games_sent.down,
+    name: '20261211_043350_first_games_sent'
   },
 ];
