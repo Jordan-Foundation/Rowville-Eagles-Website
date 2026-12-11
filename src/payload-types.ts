@@ -3639,6 +3639,8 @@ export interface TournamentSquad {
         id?: string | null;
       }[]
     | null;
+  firstGamesSentAt?: string | null;
+  firstGamesSent?: string | null;
   /**
    * Deleted by Management (kept only for its old declined / withdrawn invites)
    */
@@ -6879,6 +6881,8 @@ export interface TournamentSquadsSelect<T extends boolean = true> {
         sentAt?: T;
         id?: T;
       };
+  firstGamesSentAt?: T;
+  firstGamesSent?: T;
   removedAt?: T;
   updatedAt?: T;
   createdAt?: T;
